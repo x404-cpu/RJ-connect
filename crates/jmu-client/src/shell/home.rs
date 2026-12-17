@@ -14,6 +14,13 @@ impl Client {
         v_flex()
             .gap(px(16.))
             .child(self.status(cx))
+            .when(self.state.needs_adapter, |el| {
+                el.child(
+                    Button::new("choose-adapter")
+                        .label("选择有线网卡")
+                        .on_click(cx.listener(|view, _, _, cx| view.choose_adapter(cx))),
+                )
+            })
             .when_some(self.login.as_ref(), |el, login| {
                 el.child(self.login_form(login, cx))
             })

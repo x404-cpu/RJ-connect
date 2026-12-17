@@ -1,3 +1,4 @@
+mod adapters;
 mod home;
 mod login;
 mod widgets;
@@ -26,6 +27,7 @@ enum Page {
     Logs,
     Diagnostics,
     Settings,
+    Adapters,
 }
 
 impl Page {
@@ -35,6 +37,7 @@ impl Page {
             Self::Logs => "运行日志",
             Self::Diagnostics => "网络诊断",
             Self::Settings => "设置",
+            Self::Adapters => "选择网卡",
         }
     }
 
@@ -44,6 +47,7 @@ impl Page {
             Self::Logs => IconName::SquareTerminal,
             Self::Diagnostics => IconName::Inspector,
             Self::Settings => IconName::Settings,
+            Self::Adapters => IconName::Globe,
         }
     }
 }
@@ -54,6 +58,7 @@ pub struct Client {
     state: Snapshot,
     ready: bool,
     details: bool,
+    chosen_adapter: String,
     login: Option<login::Login>,
     message: Option<String>,
     update: Option<String>,
@@ -103,7 +108,12 @@ impl Client {
                 {
                     self.login = None;
                 }
+                let show_picker = state.needs_adapter && !self.state.needs_adapter;
                 self.state = state;
+                if show_picker {
+                    self.choose_adapter(cx);
+                    set_visible(window, true);
+                }
                 self.sync_login(window, cx);
             }
             Event::Show => set_visible(window, true),
@@ -227,7 +237,10 @@ fn dot(color: Hsla) -> Div {
 
 impl Render for Client {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = self.home(cx);
+        let body = match self.page {
+            Page::Adapters => self.adapters(cx),
+            _ => self.home(cx),
+        };
         v_flex()
             .size_full()
             .text_size(px(13.))
