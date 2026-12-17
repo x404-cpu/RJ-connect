@@ -1,6 +1,7 @@
 mod adapters;
 mod home;
 mod login;
+mod logs;
 mod widgets;
 use palette::phase_color;
 use std::time::Duration;
@@ -60,6 +61,7 @@ pub struct Client {
     details: bool,
     chosen_adapter: String,
     login: Option<login::Login>,
+    logs: logs::Logs,
     message: Option<String>,
     update: Option<String>,
 }
@@ -143,7 +145,7 @@ impl Client {
         let t = cx.theme();
         let active = page == self.page;
         h_flex()
-            .id(page.title())
+            .id(("nav", page as usize))
             .size(px(38.))
             .justify_center()
             .rounded(px(8.))
@@ -236,10 +238,28 @@ fn dot(color: Hsla) -> Div {
 }
 
 impl Render for Client {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match self.page {
-            Page::Adapters => self.adapters(cx),
-            _ => self.home(cx),
+            Page::Logs => self.logs(window, cx).into_any_element(),
+            page => {
+                let content = match page {
+                    Page::Adapters => self.adapters(cx),
+                    _ => self.home(cx),
+                };
+                v_flex()
+                    .id(("page", page as usize))
+                    .min_h_0()
+                    .flex_1()
+                    .child(
+                        div().overflow_y_scrollbar().child(
+                            v_flex()
+                                .items_center()
+                                .w_full()
+                                .child(v_flex().w_full().max_w(px(908.)).p(px(22.)).child(content)),
+                        ),
+                    )
+                    .into_any_element()
+            }
         };
         v_flex()
             .size_full()
@@ -272,23 +292,7 @@ impl Render for Client {
                         .when_some(self.message.clone(), |this, text| {
                             this.child(self.message(text, cx))
                         })
-                        .child(
-                            div()
-                                .id(self.page.title())
-                                .min_h_0()
-                                .flex_1()
-                                .overflow_y_scrollbar()
-                                .child(
-                                    v_flex().items_center().w_full().child(
-                                        v_flex()
-                                            .w_full()
-                                            .max_w(px(908.))
-                                            .p(px(22.))
-                                            .gap(px(16.))
-                                            .child(body),
-                                    ),
-                                ),
-                        ),
+                        .child(body),
                 ),
             )
             .child(self.footer(cx))
