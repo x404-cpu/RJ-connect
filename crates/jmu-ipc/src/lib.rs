@@ -105,7 +105,10 @@ impl Phase {
         }
     }
     pub fn is_online(self) -> bool {
-        matches!(self, Self::Online | Self::Authenticated | Self::InternetError | Self::DnsError)
+        matches!(
+            self,
+            Self::Online | Self::Authenticated | Self::InternetError | Self::DnsError
+        )
     }
 }
 
@@ -113,15 +116,22 @@ impl Phase {
 #[derive(Serialize, Deserialize)]
 pub enum Command {
     Status,
-    Save { settings: Settings, password: Option<String> },
+    Save {
+        settings: Settings,
+        password: Option<String>,
+    },
     Connect,
     Disconnect,
     Reconnect,
-    Diagnose { id: Option<String> },
+    Diagnose {
+        id: Option<String>,
+    },
     Export,
     CheckUpdate,
     InstallUpdate,
-    SetService { enabled: bool },
+    SetService {
+        enabled: bool,
+    },
     Quit,
     DisconnectAndQuit,
 }
@@ -131,3 +141,5 @@ pub struct Reply {
     pub state: Snapshot,
     pub error: Option<String>,
 }
+
+pub mod pipe;
