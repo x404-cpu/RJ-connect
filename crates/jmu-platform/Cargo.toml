@@ -17,6 +17,9 @@ windows-sys = { version = "0.61", features = [
 ] }
 dns-parser = "0.8"
 getrandom = "0.4"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+tokio = { version = "1", features = ["rt", "time", "net"] }
+webpki-roots = "1"
 socket2 = "0.6"
 time = { version = "0.3", features = ["local-offset", "macros", "parsing"] }
 

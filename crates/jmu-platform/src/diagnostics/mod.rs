@@ -1,10 +1,9 @@
 use std::{ffi::OsString, net::Ipv4Addr, os::windows::ffi::OsStringExt, path::PathBuf, ptr};
 
-mod gateway;
-
-mod network;
-
 mod dns;
+mod gateway;
+mod network;
+mod quic;
 
 use jmu_ipc::{Adapter, Diagnostic};
 use windows_sys::{
@@ -97,6 +96,11 @@ const CHECKS: &[Check] = &[
         id: "dns",
         title: "DNS 解析",
         run: dns::probe,
+    },
+    Check {
+        id: "quic",
+        title: "UDP 与 QUIC",
+        run: quic::probe,
     },
 ];
 
@@ -200,6 +204,23 @@ mod tests {
         assert!(!diagnose(Some(&nic), true, Some("ip"))[0].ok);
         assert!(!diagnose(Some(&nic), false, Some("auth"))[0].ok);
         assert!(diagnose(Some(&nic), false, Some("link"))[0].ok);
+    }
+
+    /// Manual smoke test, no authentication packets or network configuration changes.
+    #[test]
+    #[ignore = "需要物理有线网卡，会连接本网关、首选 DNS 和阿里公共 DNS"]
+    fn live_wired_probes() {
+        let nic = crate::adapters()
+            .into_iter()
+            .find(|nic| nic.up)
+            .expect("需要接入有线网卡");
+        let results = diagnose(Some(&nic), false, None);
+        assert_eq!(results.len(), CHECKS.len());
+        for entry in results {
+            if entry.id != "auth" {
+                println!("{}  {}  {}", entry.title, entry.ok, entry.detail);
+            }
+        }
     }
 
     #[test]
