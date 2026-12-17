@@ -16,7 +16,8 @@ use std::{
 use zeroize::Zeroizing;
 
 fn time() -> String {
-    let t = unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime() };
+    let mut t = Default::default();
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
     format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond)
 }
 

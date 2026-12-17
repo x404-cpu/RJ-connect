@@ -146,3 +146,69 @@ mod tests {
         fs::remove_dir(dir).unwrap();
     }
 }
+
+pub fn secure_service_directory() -> io::Result<()> {
+    use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::{
+        Foundation::ERROR_ALREADY_EXISTS,
+        Security::{Authorization::*, *},
+    };
+    let dir = PathBuf::from(std::env::var_os("ProgramData").ok_or(io::ErrorKind::NotFound)?)
+        .join("Ruijie Connect");
+    let name = dir
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    unsafe {
+        let mut sd = null_mut();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            windows_sys::core::w!("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"),
+            1,
+            &mut sd,
+            null_mut(),
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let sa = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as _,
+            lpSecurityDescriptor: sd,
+            bInheritHandle: 0,
+        };
+        let created = CreateDirectoryW(name.as_ptr(), &sa);
+        let error = io::Error::last_os_error();
+        LocalFree(sd);
+        if created != 0 {
+            return Ok(());
+        }
+        if error.raw_os_error() != Some(ERROR_ALREADY_EXISTS as i32) {
+            return Err(error);
+        }
+        if fs::symlink_metadata(&dir)?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let mut owner = null_mut();
+        let mut previous = null_mut();
+        let rc = GetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            &mut owner,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut previous,
+        );
+        if rc != 0 {
+            return Err(io::Error::from_raw_os_error(rc as _));
+        }
+        let trusted = IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0
+            || IsWellKnownSid(owner, WinLocalSystemSid) != 0;
+        LocalFree(previous);
+        if !trusted {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(())
+    }
+}
