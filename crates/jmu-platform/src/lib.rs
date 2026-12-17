@@ -5,5 +5,5 @@ mod diagnostics;
 mod log;
 
 pub use adapter::adapters;
-pub use diagnostics::diagnose;
+pub use diagnostics::{diagnose, export_report};
 pub use log::{append_log, read_logs};

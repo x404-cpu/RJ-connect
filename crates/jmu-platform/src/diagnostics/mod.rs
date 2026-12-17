@@ -5,6 +5,9 @@ mod dns;
 mod gateway;
 mod network;
 mod quic;
+mod report;
+
+pub use report::export_report;
 
 use jmu_ipc::{Adapter, Diagnostic};
 use windows_sys::{
