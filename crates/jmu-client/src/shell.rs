@@ -1,4 +1,5 @@
 mod adapters;
+mod diagnostics;
 mod home;
 mod login;
 mod logs;
@@ -244,6 +245,7 @@ impl Render for Client {
             page => {
                 let content = match page {
                     Page::Adapters => self.adapters(cx),
+                    Page::Diagnostics => self.diagnostics(cx),
                     _ => self.home(cx),
                 };
                 v_flex()
