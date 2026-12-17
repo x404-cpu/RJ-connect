@@ -44,6 +44,66 @@ fn confirm_mode(enabled: bool, window: &mut Window, cx: &mut App) {
 }
 
 impl Client {
+    pub(super) fn check_updates(&mut self, cx: &mut Context<Self>) {
+        if !self.checking_update {
+            self.checking_update = true;
+            self.message = None;
+            bridge::send(Command::CheckUpdate);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn update_banner(&self, version: String, cx: &mut Context<Self>) -> Div {
+        h_flex()
+            .flex_shrink_0()
+            .gap_2()
+            .px_3()
+            .py_1()
+            .bg(cx.theme().accent)
+            .child(Icon::new(IconName::ArrowUp).text_color(cx.theme().primary))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .truncate()
+                    .child(format!("发现新版本 {version}")),
+            )
+            .child(
+                Button::new("later")
+                    .ghost()
+                    .small()
+                    .label("稍后")
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.update = None;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("install")
+                    .primary()
+                    .small()
+                    .label("更新")
+                    .on_click(move |_, window, cx| {
+                        let version = version.clone();
+                        window.open_dialog(cx, move |dialog, _, _| {
+                            dialog
+                                .title(format!("安装 {version}？"))
+                                .child("将从 GitHub Releases 下载安装程序，安装时可能短暂断网。")
+                                .confirm()
+                                .button_props(
+                                    DialogButtonProps::default()
+                                        .ok_text("下载并安装")
+                                        .cancel_text("取消"),
+                                )
+                                .on_ok(|_, _, _| {
+                                    bridge::send(Command::InstallUpdate);
+                                    true
+                                })
+                        });
+                    }),
+            )
+    }
+
     fn save_preference(
         &mut self,
         change: impl FnOnce(&mut Settings),
@@ -182,6 +242,31 @@ impl Client {
                         "调试日志",
                         "记录更详细的认证状态，不记录密码或原始报文",
                         self.toggle("debug", |s| &mut s.debug, cx),
+                        cx,
+                    )),
+            )
+            .child(
+                panel(cx)
+                    .child(row(
+                        "自动检查更新",
+                        "从 GitHub Releases 检查新版本，安装前会询问",
+                        self.toggle("update-check", |s| &mut s.update_check, cx),
+                        cx,
+                    ))
+                    .child(divider(cx))
+                    .child(row(
+                        NAME,
+                        concat!("当前版本  v", env!("CARGO_PKG_VERSION")),
+                        Button::new("check-updates")
+                            .small()
+                            .loading(self.checking_update)
+                            .disabled(self.checking_update)
+                            .label(if self.checking_update {
+                                "检查中"
+                            } else {
+                                "检查更新"
+                            })
+                            .on_click(cx.listener(|view, _, _, cx| view.check_updates(cx))),
                         cx,
                     )),
             )

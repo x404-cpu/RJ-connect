@@ -66,6 +66,7 @@ pub struct Client {
     logs: logs::Logs,
     message: Option<String>,
     update: Option<String>,
+    checking_update: bool,
 }
 
 impl Client {
@@ -125,12 +126,19 @@ impl Client {
             Event::OpenDiagnostics => self.open(Page::Diagnostics, window),
             Event::CheckUpdate => {
                 self.open(Page::Settings, window);
-                bridge::send(Command::CheckUpdate);
+                self.check_updates(cx);
             }
             Event::Quit => cx.quit(),
-            Event::Message(text) => self.message = Some(text),
-            Event::UpdateAvailable(version) => self.update = Some(version),
+            Event::Message(text) => {
+                self.checking_update = false;
+                self.message = Some(text);
+            }
+            Event::UpdateAvailable(version) => {
+                self.checking_update = false;
+                self.update = Some(version);
+            }
             Event::NoUpdate => {
+                self.checking_update = false;
                 self.update = None;
                 self.message = Some("当前已是最新版本".into());
             }
@@ -293,6 +301,9 @@ impl Render for Client {
                         .flex_1()
                         .h_full()
                         .min_w_0()
+                        .when_some(self.update.clone(), |el, version| {
+                            el.child(self.update_banner(version, cx))
+                        })
                         .when_some(self.message.clone(), |this, text| {
                             this.child(self.message(text, cx))
                         })
