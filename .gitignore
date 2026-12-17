@@ -1,0 +1,13 @@
+/target*/
+/build/
+/dist/
+*.pdb
+*.log
+*.local
+.env*
+.vs/
+.idea/
+**/settings.json
+**/credentials*
+*.pcap*
+*.dmp
