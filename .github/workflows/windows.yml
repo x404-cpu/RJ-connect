@@ -24,6 +24,8 @@ jobs:
         run: cargo test --workspace --locked
       - name: 编译客户端和守护进程
         run: cargo build --release --locked --workspace
+      - name: 守护进程隔离测试
+        run: ./tests/daemon.ps1 ./target/release/jmu-daemon.exe
       - name: 生成安装程序
         run: ./installer/build.ps1 -Version 0.1.0
       - uses: actions/upload-artifact@v4
@@ -31,3 +33,4 @@ jobs:
           name: RuijieConnect-Windows-x64
           path: dist/*.exe
           if-no-files-found: error
+
