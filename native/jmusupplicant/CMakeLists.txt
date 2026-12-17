@@ -14,3 +14,12 @@ enable_testing()
 add_executable(windows_frames tests/windows_frames.c)
 target_link_libraries(windows_frames PRIVATE frames)
 add_test(NAME windows_frames COMMAND windows_frames)
+
+add_library(jmusupplicant STATIC src/windows/adapter.c src/windows/capture.c
+                                 src/windows/auth.c src/windows/jmu.c)
+target_link_libraries(jmusupplicant PUBLIC frames iphlpapi)
+
+add_executable(windows_auth tests/windows_auth.c src/windows/auth.c)
+target_link_libraries(windows_auth PRIVATE frames)
+add_test(NAME windows_auth COMMAND windows_auth)
+set_tests_properties(windows_auth PROPERTIES TIMEOUT 10)

@@ -1,0 +1,9 @@
+#ifndef JMU_WINDOWS_ADAPTER_H
+#define JMU_WINDOWS_ADAPTER_H
+
+#include "../init.h"
+
+int win_select_adapter(const char *guid, NIC_STRUCT *out);
+int win_connected(const NIC_STRUCT *nic);
+
+#endif
