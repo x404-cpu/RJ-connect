@@ -140,6 +140,7 @@ pub enum Command {
 pub struct Reply {
     pub state: Snapshot,
     pub error: Option<String>,
+    pub report: Option<String>,
 }
 
 pub mod pipe;

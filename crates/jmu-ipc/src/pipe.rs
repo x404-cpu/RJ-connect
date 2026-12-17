@@ -255,6 +255,7 @@ mod tests {
             &Reply {
                 state: Default::default(),
                 error: None,
+                report: None,
             },
         )
         .unwrap();
