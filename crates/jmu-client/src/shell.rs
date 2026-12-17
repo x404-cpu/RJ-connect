@@ -1,4 +1,5 @@
 mod home;
+mod login;
 mod widgets;
 use palette::phase_color;
 use std::time::Duration;
@@ -53,13 +54,20 @@ pub struct Client {
     state: Snapshot,
     ready: bool,
     details: bool,
+    login: Option<login::Login>,
     message: Option<String>,
     update: Option<String>,
 }
 
 impl Client {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        window.on_window_should_close(cx, |window, _| {
+        let client = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let _ = client.update(cx, |view, cx| {
+                if let Some(login) = &view.login {
+                    login.remask(window, cx);
+                }
+            });
             set_visible(window, false);
             false
         });
@@ -89,7 +97,14 @@ impl Client {
                     palette::apply(&state.settings.theme, window, cx);
                 }
                 self.ready = true;
+                if self.state.daemon
+                    && state.daemon
+                    && self.state.service_mode != state.service_mode
+                {
+                    self.login = None;
+                }
                 self.state = state;
+                self.sync_login(window, cx);
             }
             Event::Show => set_visible(window, true),
             Event::OpenSettings => self.open(Page::Settings, window),

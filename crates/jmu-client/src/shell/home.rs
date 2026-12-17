@@ -14,7 +14,10 @@ impl Client {
         v_flex()
             .gap(px(16.))
             .child(self.status(cx))
-            .child(self.details(cx))
+            .when_some(self.login.as_ref(), |el, login| {
+                el.child(self.login_form(login, cx))
+            })
+            .when(self.login.is_none(), |el| el.child(self.details(cx)))
     }
 
     fn status(&self, cx: &mut Context<Self>) -> Div {
@@ -88,7 +91,7 @@ impl Client {
                 )
             })
             .when(
-                !active && self.state.daemon && self.state.has_password,
+                !active && self.state.daemon && self.state.has_password && self.login.is_none(),
                 |el| {
                     el.child(
                         Button::new("connect")
@@ -113,6 +116,20 @@ impl Client {
                 h_flex()
                     .justify_between()
                     .child(div().font_semibold().text_size(px(14.)).child("连接信息"))
+                    .child(div().flex_1())
+                    .when(self.state.daemon, |el| {
+                        el.child(
+                            Button::new("edit-account")
+                                .ghost()
+                                .small()
+                                .icon(IconName::CircleUser)
+                                .label("修改账号")
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.start_login(true, window, cx)
+                                })),
+                        )
+                    })
+                    .child(div().mx_2().w(px(1.)).h(px(13.)).bg(cx.theme().border))
                     .child(
                         Button::new("details")
                             .small()
