@@ -1,6 +1,6 @@
 //! One Dark / One Light inspired colors, including the gpui-component controls.
 use gpui::{px, rgb, App, Hsla, Window};
-use gpui_component::{ActiveTheme, Colorize, Theme, ThemeMode};
+use gpui_component::{ActiveTheme, Theme, ThemeMode};
 
 pub fn apply(preference: &str, window: &mut Window, cx: &mut App) {
     let mode = match preference {

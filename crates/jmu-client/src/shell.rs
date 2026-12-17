@@ -1,3 +1,6 @@
+mod home;
+mod widgets;
+use palette::phase_color;
 use std::time::Duration;
 
 use gpui::{div, prelude::*, px, App, Context, Div, Hsla, Timer, Window};
@@ -6,7 +9,7 @@ use gpui_component::{
     h_flex,
     scroll::ScrollableElement,
     tooltip::Tooltip,
-    v_flex, ActiveTheme, Colorize, Disableable, Icon, IconName, Sizable, StyledExt, TitleBar,
+    v_flex, ActiveTheme, Disableable, Icon, IconName, Sizable, StyledExt, TitleBar,
 };
 use jmu_ipc::{Command, Phase, Snapshot};
 
@@ -49,6 +52,7 @@ pub struct Client {
     page: Page,
     state: Snapshot,
     ready: bool,
+    details: bool,
     message: Option<String>,
     update: Option<String>,
 }
@@ -208,9 +212,7 @@ fn dot(color: Hsla) -> Div {
 
 impl Render for Client {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = v_flex()
-            .child(self.state.phase.label())
-            .child(self.state.detail.clone());
+        let body = self.home(cx);
         v_flex()
             .size_full()
             .text_size(px(13.))
