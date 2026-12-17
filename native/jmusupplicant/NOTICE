@@ -1,0 +1,16 @@
+Ruijie Connect 的 Windows 有线认证核心
+
+本目录基于 CChuancey/jmuSupplicant 的 Windows 本地移植版。
+上游仓库 https://github.com/CChuancey/jmuSupplicant
+基线提交 cf9e7f20339a2a77880fe11fb53ac4296afe0904
+
+上游项目的 Apache License 2.0 全文见同目录的 LICENSE。
+帧模板源自 codingstory 和 Chuancey 的 CSLG 实现。
+MentoHUST 相关实现保留各源文件中的作者声明和许可。
+其中 RHash 作者为 Aleksey Kravchenko，ampheck 作者为 Gabriel A.
+Petursson，后者采用 GNU GPL 第 3 版或后续版本，见项目根目录的 LICENSE。
+The MD5 implementation in mento_md5.c and mento_md5.h is derived from
+the RSA Data Security, Inc. MD5 Message-Digest Algorithm.
+
+Ruijie Connect 修改了 Windows 平台适配、帧构造、心跳和凭据的存储方式，
+将会话状态从进程全局变量移到单次调用内，补充了 MSVC 支持和离线测试。

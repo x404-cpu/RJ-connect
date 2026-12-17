@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.20)
+project(jmusupplicant LANGUAGES C)
+
+# Offline native tests. Production builds use crates/jmu-core/build.rs.
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+add_compile_options(/utf-8)
+add_compile_definitions(_CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN)
+file(GLOB crypto CONFIGURE_DEPENDS src/mentohust_encryption/*.c)
+add_library(frames STATIC src/construct_eap_frames.c ${crypto})
+target_include_directories(frames PUBLIC src)
+target_link_libraries(frames PUBLIC ws2_32)
+enable_testing()
+add_executable(windows_frames tests/windows_frames.c)
+target_link_libraries(windows_frames PRIVATE frames)
+add_test(NAME windows_frames COMMAND windows_frames)
