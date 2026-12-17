@@ -13,6 +13,47 @@ use zeroize::Zeroize;
 
 #[path = "tray.rs"]
 mod tray;
+#[path = "update.rs"]
+mod update;
+
+static OFFER: Mutex<Option<String>> = Mutex::new(None);
+static UPDATING: Mutex<()> = Mutex::new(());
+
+fn check_release(manual: bool) {
+    thread::spawn(move || {
+        let Ok(_check) = UPDATING.try_lock() else {
+            if manual {
+                emit(Event::Message("正在检查或下载更新，请稍候。".into()));
+            }
+            return;
+        };
+        match update::check() {
+            Ok(Some(v)) => {
+                *OFFER.lock().unwrap() = Some(v.clone());
+                emit(Event::UpdateAvailable(v));
+            }
+            Ok(None) if manual => emit(Event::NoUpdate),
+            Err(e) if manual => emit(Event::Message(e)),
+            _ => {}
+        }
+    });
+}
+
+fn install_release() {
+    thread::spawn(|| {
+        let Ok(_check) = UPDATING.try_lock() else {
+            return;
+        };
+        let Some(version) = OFFER.lock().unwrap().clone() else {
+            return;
+        };
+        emit(Event::Message("正在下载并校验安装程序…".into()));
+        match update::install(&version) {
+            Ok(()) => emit(Event::Quit),
+            Err(e) => emit(Event::Message(e)),
+        }
+    });
+}
 
 #[allow(clippy::large_enum_variant)]
 pub enum Event {
@@ -150,6 +191,7 @@ fn run(rx: mpsc::Receiver<Command>) {
     let mut previous = None;
     let mut save_failed = false;
     let mut first = true;
+    let mut startup = true;
     loop {
         let mut cmd = if first {
             Command::Status
@@ -159,6 +201,14 @@ fn run(rx: mpsc::Receiver<Command>) {
         };
         first = false;
         match cmd {
+            Command::CheckUpdate => {
+                check_release(true);
+                continue;
+            }
+            Command::InstallUpdate => {
+                install_release();
+                continue;
+            }
             Command::Quit => {
                 emit(Event::Quit);
                 return;
@@ -210,6 +260,12 @@ fn run(rx: mpsc::Receiver<Command>) {
         match reply {
             Ok(reply) => {
                 let state = reply.state;
+                if startup {
+                    startup = false;
+                    if state.settings.update_check {
+                        check_release(false);
+                    }
+                }
                 if let Some(error) = reply.error {
                     emit(Event::Message(error));
                 } else if matches!(cmd, Command::DisconnectAndQuit) {

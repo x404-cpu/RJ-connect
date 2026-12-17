@@ -1,4 +1,25 @@
-use std::time::Duration;
+use std::{
+    env,
+    fs::{self, File, OpenOptions},
+    io::{self, Read},
+    mem::size_of,
+    os::windows::{ffi::OsStrExt, fs::OpenOptionsExt},
+    path::{Component, Path, PathBuf, Prefix},
+    process,
+    time::{Duration, SystemTime},
+};
+
+use sha2::{Digest, Sha256};
+use windows_sys::{
+    core::w,
+    Win32::{
+        Foundation::{GetLastError, ERROR_CANCELLED},
+        UI::{
+            Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
+            WindowsAndMessaging::SW_SHOWNORMAL,
+        },
+    },
+};
 
 use serde_json::Value;
 use ureq::{http::StatusCode, Agent};
@@ -117,6 +138,143 @@ pub fn check() -> Result<Option<String>, String> {
     Ok(latest()?.map(|release| release.version))
 }
 
+// GitHub's canonical asset URL redirects to a short-lived signed CDN URL.
+// Validate every hop before connecting, including the full authority (no
+// userinfo, nonstandard ports, host suffixes or HTTP downgrade).
+fn github_asset_url(url: &str) -> bool {
+    let Ok(uri) = url.parse::<ureq::http::Uri>() else {
+        return false;
+    };
+    uri.scheme_str() == Some("https")
+        && matches!(
+            uri.authority().map(|a| a.as_str()),
+            Some(
+                "release-assets.githubusercontent.com"
+                    | "objects.githubusercontent.com"
+                    | "github-releases.githubusercontent.com"
+            )
+        )
+}
+
+fn download(release: &Release) -> Result<impl Read, String> {
+    let client = agent(180);
+    let mut url = release.url.clone();
+    for _ in 0..4 {
+        let response = client
+            .get(&url)
+            .header("Accept", "application/octet-stream")
+            .header("Accept-Encoding", "identity")
+            .call()
+            .map_err(|_| "下载更新失败，请检查网络后重试。")?;
+        if response.status() == StatusCode::OK {
+            return Ok(response.into_body().into_reader());
+        }
+        if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Err("GitHub 未提供安装包，请稍后重试。".into());
+        }
+        url = response
+            .headers()
+            .get("location")
+            .and_then(|value| value.to_str().ok())
+            .filter(|url| github_asset_url(url))
+            .ok_or("下载被重定向至未授权地址，已停止更新。")?
+            .to_owned();
+    }
+    Err("下载重定向次数过多，已停止更新。".into())
+}
+
+// Create a fresh local directory and never reuse or overwrite a previous file.
+fn staging_dir() -> Result<PathBuf, String> {
+    let root = env::temp_dir();
+    if !root.is_absolute()
+        || !matches!(root.components().next(),
+        Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+    {
+        return Err("更新需要本地临时目录。".into());
+    }
+    let stamp = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_err(|_| "系统时间异常。")?
+        .as_nanos();
+    let dir = root.join(format!("RuijieConnect-{}-{stamp}", process::id()));
+    fs::create_dir(&dir).map_err(|_| "无法创建更新临时目录。")?;
+    Ok(dir)
+}
+
+fn verified_file(release: &Release, source: impl Read, path: &Path) -> Result<File, String> {
+    let mut writer = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(path)
+        .map_err(|_| "无法创建安装文件。")?;
+    let copied = io::copy(&mut source.take(release.size + 1), &mut writer)
+        .map_err(|_| "下载或保存安装包失败。")?;
+    if copied != release.size {
+        return Err("安装包大小与 GitHub 发布记录不符，已停止更新。".into());
+    }
+    writer
+        .sync_all()
+        .map_err(|_| "保存安装包失败，请检查磁盘空间。")?;
+    drop(writer);
+
+    // Verify the on-disk file and deny writes and deletion through launch.
+    const FILE_SHARE_READ: u32 = 1;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(path)
+        .map_err(|_| "无法打开安装包进行校验。")?;
+    let mut hash = Sha256::new();
+    let read = io::copy(&mut (&mut file).take(release.size + 1), &mut hash)
+        .map_err(|_| "读取安装包失败。")?;
+    if read != release.size || format!("{:x}", hash.finalize()) != release.sha256 {
+        return Err("安装包 SHA-256 校验失败，已停止更新。".into());
+    }
+    Ok(file)
+}
+
+fn launch(path: &Path) -> Result<(), String> {
+    let file: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut params = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: w!("runas"),
+        lpFile: file.as_ptr(),
+        nShow: SW_SHOWNORMAL,
+        ..Default::default()
+    };
+    // SAFETY: the path lives through the synchronous launch. Windows receives
+    // only the verified executable's absolute path and a fixed verb, no shell
+    // command string and no interpolated arguments.
+    if unsafe { ShellExecuteExW(&mut params) } != 0 {
+        Ok(())
+    } else if unsafe { GetLastError() } == ERROR_CANCELLED {
+        Err("已取消安装更新。".into())
+    } else {
+        Err("Windows 无法启动更新安装程序。".into())
+    }
+}
+
+/// Called only after the user has explicitly accepted this exact version.
+pub fn install(version: &str) -> Result<(), String> {
+    if version_number(version)? <= version_number(CURRENT)? {
+        return Err("该版本不高于当前版本。".into());
+    }
+    let release = latest()?
+        .filter(|release| release.version == version)
+        .ok_or("发布版本已变化，请重新检查更新。")?;
+    let source = download(&release)?;
+    let dir = staging_dir()?;
+    let path = dir.join(&release.filename);
+    let result = verified_file(&release, source, &path).and_then(|_locked| launch(&path));
+    if result.is_err() {
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir(dir);
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,6 +344,48 @@ mod tests {
             data["assets"][0][field] = value;
             assert!(parse_release(&data, "0.1.0").is_err());
         }
+    }
+
+    #[test]
+    fn redirects_allow_only_github_https_asset_hosts() {
+        assert!(github_asset_url("https://release-assets.githubusercontent.com/github-production-release-asset/test?token=a%2Fb"));
+        for url in [
+            "http://release-assets.githubusercontent.com/untrusted",
+            "https://release-assets.githubusercontent.com.invalid/asset",
+            "https://release-assets.githubusercontent.com@other.invalid/asset",
+            "https://other.invalid@objects.githubusercontent.com/asset",
+            "https://objects.githubusercontent.com:8443/asset",
+            "file:///example.exe",
+        ] {
+            assert!(!github_asset_url(url));
+        }
+    }
+
+    #[test]
+    fn verify_on_disk_bytes_and_hold_read_only_until_launch() {
+        let mut release = parse_release(&sample(), "0.1.0").unwrap().unwrap();
+        release.size = 3;
+        release.sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into();
+        let dir = staging_dir().unwrap();
+        let path = dir.join("test.bin");
+        for data in [b"ab".as_slice(), b"abcd", b"xyz"] {
+            assert!(verified_file(&release, data, &path).is_err());
+            fs::remove_file(&path).unwrap();
+        }
+        let locked = verified_file(&release, b"abc".as_slice(), &path).unwrap();
+        assert!(OpenOptions::new().write(true).open(&path).is_err());
+        assert!(fs::remove_file(&path).is_err());
+        drop(locked);
+        assert!(verified_file(&release, b"abc".as_slice(), &path).is_err());
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn reject_downgrades_and_bad_versions_before_network_access() {
+        assert!(install("0.0.0").is_err());
+        assert!(install("1.2.3/setup").is_err());
+        assert!(install(CURRENT).is_err());
     }
 
     #[test]
