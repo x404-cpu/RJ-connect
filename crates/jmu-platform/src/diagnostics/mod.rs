@@ -1,5 +1,7 @@
 use std::{ffi::OsString, net::Ipv4Addr, os::windows::ffi::OsStringExt, path::PathBuf, ptr};
 
+mod gateway;
+
 use jmu_ipc::{Adapter, Diagnostic};
 use windows_sys::{
     core::w,
@@ -76,6 +78,11 @@ const CHECKS: &[Check] = &[
         id: "ip",
         title: "IPv4 配置",
         run: ip,
+    },
+    Check {
+        id: "gateway",
+        title: "本地网关",
+        run: gateway::probe,
     },
 ];
 
