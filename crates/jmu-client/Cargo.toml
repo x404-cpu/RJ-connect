@@ -1,0 +1,15 @@
+[package]
+name = "jmu-client"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "RuijieConnect"
+path = "src/main.rs"
+
+[dependencies]
+jmu-ipc = { path = "../jmu-ipc" }
+gpui = "=0.2.2"
+gpui-component = "=0.5.1"
+gpui-component-assets = "=0.5.1"
