@@ -4,6 +4,8 @@ mod gateway;
 
 mod network;
 
+mod dns;
+
 use jmu_ipc::{Adapter, Diagnostic};
 use windows_sys::{
     core::w,
@@ -90,6 +92,11 @@ const CHECKS: &[Check] = &[
         id: "internet",
         title: "互联网连接",
         run: network::internet,
+    },
+    Check {
+        id: "dns",
+        title: "DNS 解析",
+        run: dns::probe,
     },
 ];
 
