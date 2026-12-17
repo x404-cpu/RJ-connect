@@ -125,11 +125,37 @@ impl Check {
 /// No changes to authentication, routing or drivers. Unknown IDs run no probes.
 pub fn diagnose(adapter: Option<&Adapter>, online: bool, id: Option<&str>) -> Vec<Diagnostic> {
     let context = Context { adapter, online };
-    CHECKS
-        .iter()
-        .filter(|c| id.is_none() || id == Some(c.id))
-        .map(|c| c.inspect(&context))
-        .collect()
+    if let Some(id) = id {
+        return CHECKS
+            .iter()
+            .find(|check| check.id == id)
+            .map(|check| check.inspect(&context))
+            .into_iter()
+            .collect();
+    }
+    // Avoid adding together timeouts on an offline network. Preserve the UI's
+    // catalog order regardless of the order in which probes complete.
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = CHECKS
+            .iter()
+            .map(|check| {
+                let job =
+                    std::thread::Builder::new().spawn_scoped(scope, || check.inspect(&context));
+                (check, job)
+            })
+            .collect();
+        jobs.into_iter()
+            .map(|(check, job)| match job {
+                Ok(handle) => handle.join().unwrap_or_else(|_| Diagnostic {
+                    id: check.id.into(),
+                    title: check.title.into(),
+                    ok: false,
+                    detail: "检测任务异常退出".into(),
+                }),
+                Err(_) => check.inspect(&context),
+            })
+            .collect()
+    })
 }
 
 fn npcap(_: &Context<'_>) -> Outcome {
@@ -226,6 +252,16 @@ mod tests {
             if entry.id != "auth" {
                 println!("{}  {}  {}", entry.title, entry.ok, entry.detail);
             }
+        }
+    }
+
+    #[test]
+    fn all_checks_keep_catalog_order_without_an_adapter() {
+        let results = diagnose(None, false, None);
+        assert_eq!(results.len(), CHECKS.len());
+        for (item, check) in results.iter().zip(CHECKS) {
+            assert_eq!(item.id, check.id);
+            assert!(!item.detail.is_empty());
         }
     }
 
