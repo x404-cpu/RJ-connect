@@ -128,6 +128,12 @@ int capture_send(Capture *pcap, const uint8_t *frame, size_t length)
     }
     if (sent)
         CHECK(memcmp(frame, server, 6) == 0);
+    if (frame[15] == 2) {
+        CHECK((scenario == SUCCESS || scenario == PLAIN) && state == JMU_ONLINE);
+        CHECK(length == 60 && !frame[16] && !frame[17]);
+        ++sent;
+        return 0;
+    }
     switch (sent++) {
     case 0:
         CHECK(next == SHORT_FRAME && length == 524 && frame[15] == 1);
@@ -156,7 +162,7 @@ int main(void)
     memcpy(session.credentials.service_name, SERVICE_EDUCATION, sizeof(SERVICE_EDUCATION));
     const int results[] = {JMU_STOPPED, JMU_REJECTED, JMU_DISCONNECTED, JMU_DISCONNECTED,
                            JMU_TIMEOUT, JMU_STOPPED, JMU_STOPPED};
-    const int sends[] = {6, 3, 4, 4, 3, 3, 2};
+    const int sends[] = {7, 3, 4, 4, 3, 4, 2};
     for (scenario = SUCCESS; scenario <= CANCEL; ++scenario) {
         next = SHORT_FRAME;
         now = sent = state = heartbeats = 0;
@@ -169,3 +175,4 @@ int main(void)
     }
     return EXIT_SUCCESS;
 }
+

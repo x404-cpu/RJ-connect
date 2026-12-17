@@ -24,17 +24,19 @@ static int io_error(const Session *s, int online)
 
 int run_session(Session *s, Capture *pcap, jmu_callback callback, void *context)
 {
+    enum jmu_event state = JMU_STARTED;
+    uint8_t peer[6] = {0};
     enum { WAIT_MS = 12000, HEARTBEAT_MS = 20000 };
     const size_t start_size = construct_eapol_start_frame(s);
     if (callback(context, JMU_POLL))
-        return JMU_STOPPED;
+        goto cancelled;
     if (capture_send(pcap, s->start, start_size) != 0)
         return io_error(s, 0);
     if (callback(context, JMU_STARTED))
-        return JMU_STOPPED;
+        goto cancelled;
 
-    enum jmu_event state = JMU_STARTED;
-    uint8_t peer[6] = {0};
+
+
     ULONGLONG deadline = session_time() + WAIT_MS;
     ULONGLONG link_check = session_time() + 1000;
     unsigned int retries = 0;
@@ -53,7 +55,7 @@ int run_session(Session *s, Capture *pcap, jmu_callback callback, void *context)
                 if (capture_send(pcap, s->heartbeat, sizeof(s->heartbeat)) != 0)
                     return JMU_DISCONNECTED;
                 if (callback(context, JMU_HEARTBEAT))
-                    return JMU_STOPPED;
+                    goto cancelled;
                 deadline = now + HEARTBEAT_MS;
             }
         } else if (now >= deadline) {
@@ -70,7 +72,7 @@ int run_session(Session *s, Capture *pcap, jmu_callback callback, void *context)
         const uint8_t *p;
         int result = capture_next(pcap, &p, &n);
         if (callback(context, JMU_POLL))
-            return JMU_STOPPED;
+            goto cancelled;
         if (result < 0)
             return io_error(s, state == JMU_ONLINE);
         if (!result || !valid_packet(s, p, n))
@@ -114,7 +116,19 @@ int run_session(Session *s, Capture *pcap, jmu_callback callback, void *context)
             continue;
         }
         if (callback(context, state))
-            return JMU_STOPPED;
+            goto cancelled;
+    }
+cancelled:
+    /* On intentional cancellation, release only our established session. */
+    if (state == JMU_ONLINE && win_connected(&s->nic)) {
+        uint8_t logoff[60] = {0};
+        memcpy(logoff, peer, 6);
+        memcpy(logoff + 6, s->nic.nic_MAC, 6);
+        logoff[12] = 0x88;
+        logoff[13] = 0x8e;
+        logoff[14] = 1;
+        logoff[15] = 2;
+        capture_send(pcap, logoff, sizeof(logoff));
     }
     return JMU_STOPPED;
 }
