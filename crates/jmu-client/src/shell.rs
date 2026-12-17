@@ -3,6 +3,7 @@ mod diagnostics;
 mod home;
 mod login;
 mod logs;
+mod settings;
 mod widgets;
 use palette::phase_color;
 use std::time::Duration;
@@ -246,6 +247,7 @@ impl Render for Client {
                 let content = match page {
                     Page::Adapters => self.adapters(cx),
                     Page::Diagnostics => self.diagnostics(cx),
+                    Page::Settings => self.settings(cx),
                     _ => self.home(cx),
                 };
                 v_flex()
@@ -298,5 +300,6 @@ impl Render for Client {
                 ),
             )
             .child(self.footer(cx))
+            .children(gpui_component::Root::render_dialog_layer(window, cx))
     }
 }
