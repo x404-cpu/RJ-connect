@@ -7,7 +7,7 @@ mod shell;
 use gpui_kit::assets::Assets;
 use gpui_kit::component::TitleBar;
 use gpui_kit::{
-    px, size, AppContext, Bounds, TitlebarOptions, Window, WindowBounds, WindowOptions,
+    px, size, AppContext, Bounds, TaskExt, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindowAsync, SW_HIDE, SW_SHOW};
