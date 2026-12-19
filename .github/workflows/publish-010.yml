@@ -1,0 +1,41 @@
+name: Publish verified v0.1.0
+on:
+  push:
+    branches: [release/publish-0.1.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish tested Windows installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: x404-cpu/RJ-connect
+        run: |
+          set -euo pipefail
+          sha=311704e990a9f08543efab34f43d12aba1732b88
+          file=RuijieConnect-Setup-x64-0.1.0.exe
+          test "$(gh run view 50482158041 --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" = "$sha:success"
+          gh run download 50482158041 -n RuijieConnect-Windows-x64
+          echo "c218bc96cdf4c1629b7816beb32212d5cad8ef9175434cfe65d5fd1155b2af97  $file" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          Ruijie Connect 首个 Windows x64 正式版，适用于有线校园网 802.1X 认证。
+
+          ### 安装与使用
+          1. 下载 **RuijieConnect-Setup-x64-0.1.0.exe**，以管理员权限安装。若缺少 Npcap，请按提示完成官方驱动安装。
+          2. 接入网线，选择校园网或对应运营商，填写校园网账号和密码。
+          3. 如果学校分配了固定地址，请在 Windows 服务模式下打开「设置 → 有线网络配置」，填写学校分配的 IPv4 地址、子网掩码和网关，保存后重新连接。
+
+          ### 主要功能
+          - GPUI Kit 1.0 界面，支持浅色、深色和跟随系统。
+          - 支持自动认证、断线重连、网卡选择和系统托盘。
+          - 静态网络配置在认证成功后启用，使用阿里公共 DNS 的 DoH 服务。断开后恢复 DHCP 和自动 DNS。
+          - 提供实时日志、八项网络诊断及脱敏报告导出。
+
+          ### 验证
+          Windows x64 构建及测试通过，已实测有线认证、断开恢复与重新连接。可下载 SHA256SUMS.txt 核对安装包。
+          NOTES
+          gh release create v0.1.0 "$file" SHA256SUMS.txt --target "$sha" --title "Ruijie Connect v0.1.0 · Windows x64" --notes-file notes.md --latest
