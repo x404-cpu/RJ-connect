@@ -9,11 +9,40 @@ fn duration(seconds: u64) -> String {
     )
 }
 
+fn network_hint(phase: Phase) -> Option<&'static str> {
+    match phase {
+        Phase::DnsError => Some("校园网已认证，域名解析异常。请检查 DNS 解析。"),
+        Phase::InternetError => Some("校园网已认证，外网探测未通过。请检查网关和互联网连接。"),
+        Phase::Unplugged => Some("请插紧网线，并确认所选有线网卡已启用。"),
+        _ => None,
+    }
+}
+
 impl Client {
     pub(super) fn home(&self, cx: &mut Context<Self>) -> Div {
         v_flex()
             .gap(px(16.))
             .child(self.status(cx))
+            .when_some(network_hint(self.state.phase), |el, hint| {
+                el.child(
+                    panel(cx).px(px(14.)).py(px(10.)).child(
+                        h_flex()
+                            .gap_2()
+                            .child(div().flex_1().min_w_0().text_size(px(13.)).child(hint))
+                            .child(
+                                Button::new("home-diagnostics")
+                                    .small()
+                                    .ghost()
+                                    .icon(IconName::Inspector)
+                                    .label("网络诊断")
+                                    .on_click(cx.listener(|view, _, _, cx| {
+                                        view.page = Page::Diagnostics;
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+                )
+            })
             .when(self.state.needs_adapter, |el| {
                 el.child(
                     Button::new("choose-adapter")
@@ -50,7 +79,7 @@ impl Client {
             self.state.detail.clone()
         } else {
             match phase {
-                Phase::Unplugged => "请检查网线是否已插紧",
+                Phase::Unplugged => "等待有线网络连接",
                 Phase::Idle => "使用校园网账号登录有线网络",
                 Phase::DaemonError => "请检查后台服务是否正在运行",
                 Phase::Rejected => "请核对账号、密码和服务",
@@ -216,7 +245,16 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
-    use super::duration;
+    use super::{duration, network_hint, Phase};
+
+    #[test]
+    fn network_hints_distinguish_link_and_access_failures() {
+        assert!(network_hint(Phase::DnsError).unwrap().contains("DNS"));
+        assert!(network_hint(Phase::InternetError).unwrap().contains("网关"));
+        assert!(network_hint(Phase::Unplugged).unwrap().contains("网线"));
+        assert_eq!(network_hint(Phase::Online), None);
+        assert_eq!(network_hint(Phase::Rejected), None);
+    }
 
     #[test]
     fn elapsed_hours_do_not_wrap_at_midnight() {
