@@ -1,6 +1,6 @@
 use super::{widgets::*, *};
 
-const CHECKS: [(&str, &str); 9] = [
+const CHECKS: [(&str, &str); 8] = [
     ("npcap", "Npcap 驱动"),
     ("link", "以太网连接"),
     ("auth", "802.1X 认证"),
@@ -9,7 +9,6 @@ const CHECKS: [(&str, &str); 9] = [
     ("internet", "互联网连接"),
     ("dns", "DNS 解析"),
     ("quic", "UDP 与 QUIC"),
-    ("conflicts", "VPN 与代理冲突"),
 ];
 
 impl Client {
@@ -17,8 +16,12 @@ impl Client {
         let state = &self.state;
         let busy = state.diagnosing;
         let disabled = busy || !state.daemon;
-        let completed = state.diagnostics.len();
-        let passed = state.diagnostics.iter().filter(|test| test.ok).count();
+        // Older services can still return retired checks.
+        let visible = state.diagnostics.iter().filter(|test| {
+            CHECKS.iter().any(|(id, _)| *id == test.id.as_str())
+        });
+        let completed = visible.clone().count();
+        let passed = visible.filter(|test| test.ok).count();
         let summary = if busy {
             "正在检查有线网络，请稍候".to_owned()
         } else if completed == 0 {

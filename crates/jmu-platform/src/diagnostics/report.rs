@@ -30,7 +30,6 @@ pub fn export_report(results: &[Diagnostic]) -> String {
                 "internet" => "检查有线网卡到阿里公共 DNS 的 TCP 443 连接。",
                 "dns" => "检查有线网卡的 DNS 配置、阿里 DoH 和代理分流。",
                 "quic" => "检查到阿里公共 DNS 的 UDP 443、QUIC 握手和系统时间。",
-                "conflicts" => "检查 VPN、虚拟网卡和其他网络的路由优先级。",
                 _ => continue,
             };
             let _ = write!(report, "    {hint}\r\n");

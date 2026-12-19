@@ -1,6 +1,5 @@
 use std::{ffi::OsString, net::Ipv4Addr, os::windows::ffi::OsStringExt, path::PathBuf, ptr};
 
-mod conflicts;
 mod dns;
 mod gateway;
 mod network;
@@ -105,11 +104,6 @@ const CHECKS: &[Check] = &[
         id: "quic",
         title: "UDP 与 QUIC",
         run: quic::probe,
-    },
-    Check {
-        id: "conflicts",
-        title: "VPN 与代理冲突",
-        run: conflicts::probe,
     },
 ];
 
