@@ -1,12 +1,11 @@
 use super::{widgets::*, *};
-
+use gpui_kit::component::list::ListItem;
 impl Client {
     pub(super) fn choose_adapter(&mut self, cx: &mut Context<Self>) {
         self.chosen_adapter = self.state.settings.adapter.clone();
         self.page = Page::Adapters;
         cx.notify();
     }
-
     pub(super) fn adapters(&self, cx: &mut Context<Self>) -> Div {
         let t = cx.theme();
         let selected = &self.chosen_adapter;
@@ -43,13 +42,10 @@ impl Client {
                 panel(cx)
                     .overflow_hidden()
                     .child(
-                        h_flex()
-                            .id("auto-adapter")
+                        ListItem::new("auto-adapter")
                             .gap_3()
                             .px_4()
                             .py_3()
-                            .cursor_pointer()
-                            .hover(|s| s.bg(t.muted))
                             .child(Icon::new(IconName::Globe).text_color(t.primary))
                             .child(div().flex_1().child("自动选择"))
                             .when(selected.is_empty(), |el| {
@@ -67,15 +63,12 @@ impl Client {
                             .enumerate()
                             .map(|(index, adapter)| {
                                 let guid = adapter.guid.clone();
-                                h_flex()
-                                    .id(("adapter", index))
+                                ListItem::new(("adapter", index))
                                     .gap_3()
                                     .px_4()
                                     .py_3()
-                                    .cursor_pointer()
                                     .border_t_1()
                                     .border_color(t.border)
-                                    .hover(|s| s.bg(t.muted))
                                     .child(dot(if adapter.up {
                                         t.success
                                     } else {

@@ -8,14 +8,24 @@ mod widgets;
 use palette::phase_color;
 use std::time::Duration;
 
-use gpui_kit::{div, prelude::*, px, App, Context, Div, Hsla, Timer, Window};
 use gpui_kit::component::{
+    alert::Alert,
+    breadcrumb::Breadcrumb,
     button::{Button, ButtonVariants},
+    description_list::DescriptionList,
+    form::{Field, Form},
+    group_box::{GroupBox, GroupBoxVariants},
     h_flex,
     scroll::ScrollableElement,
+    separator::Separator,
+    sidebar::{Sidebar, SidebarMenuItem},
+    spinner::Spinner,
+    status_bar::StatusBar,
+    tag::Tag,
     tooltip::Tooltip,
     v_flex, ActiveTheme, Disableable, Icon, IconName, Sizable, StyledExt, TitleBar,
 };
+use gpui_kit::{div, prelude::*, px, App, Context, Div, Hsla, Window};
 use jmu_ipc::{Command, Phase, Snapshot};
 
 use crate::{
@@ -87,7 +97,7 @@ impl Client {
         })
         .detach();
         cx.spawn_in(window, async |view, cx| loop {
-            Timer::after(Duration::from_millis(200)).await;
+            cx.background_executor().timer(Duration::from_millis(200)).await;
             while let Some(event) = bridge::poll() {
                 if view
                     .update_in(cx, |view, window, cx| view.receive(event, window, cx))
@@ -153,47 +163,26 @@ impl Client {
         set_visible(window, true);
     }
 
-    fn nav_item(&self, page: Page, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.theme();
-        let active = page == self.page;
-        h_flex()
-            .id(("nav", page as usize))
-            .size(px(38.))
-            .justify_center()
-            .rounded(px(8.))
-            .cursor_pointer()
-            .text_color(t.muted_foreground)
-            .when(active, |item| item.bg(t.accent).text_color(t.primary))
-            .when(!active, |item| {
-                item.hover(|s| s.bg(t.secondary_hover).text_color(t.foreground))
-            })
-            .tooltip(move |window, cx| Tooltip::new(page.title()).build(window, cx))
-            .child(Icon::new(page.icon()).size(px(19.)))
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.page = page;
-                cx.notify();
-            }))
+    fn rail(&self, cx: &Context<Self>) -> impl IntoElement {
+        let item = |page: Page| {
+            SidebarMenuItem::new(page.title())
+                .id(("nav", page as usize))
+                .icon(page.icon())
+                .active(self.page == page)
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.page = page;
+                    cx.notify();
+                }))
+        };
+        Sidebar::new("navigation")
+            .collapsed(true)
+            .child(item(Page::Home))
+            .child(item(Page::Logs))
+            .child(item(Page::Diagnostics))
+            .child(item(Page::Settings))
     }
 
-    fn rail(&self, cx: &mut Context<Self>) -> Div {
-        v_flex()
-            .w(px(56.))
-            .h_full()
-            .flex_shrink_0()
-            .items_center()
-            .py(px(12.))
-            .gap_2()
-            .border_r_1()
-            .border_color(cx.theme().sidebar_border)
-            .bg(cx.theme().sidebar)
-            .child(self.nav_item(Page::Home, cx))
-            .child(self.nav_item(Page::Logs, cx))
-            .child(self.nav_item(Page::Diagnostics, cx))
-            .child(div().flex_1())
-            .child(self.nav_item(Page::Settings, cx))
-    }
-
-    fn footer(&self, cx: &App) -> Div {
+    fn footer(&self, cx: &App) -> StatusBar {
         let t = cx.theme();
         let (backend, color) = match (self.ready, self.state.daemon, self.state.service_mode) {
             (false, _, _) => ("正在连接后台", t.muted_foreground),
@@ -201,47 +190,27 @@ impl Client {
             (_, _, true) => ("Windows 服务", t.success),
             (_, _, false) => ("用户模式", t.success),
         };
-        h_flex()
-            .h(px(27.))
-            .flex_shrink_0()
-            .gap_2()
-            .px(px(15.))
+        StatusBar::new()
             .bg(t.muted)
-            .text_size(px(11.))
-            .text_color(t.muted_foreground)
-            .border_t_1()
-            .border_color(t.border)
-            .child(dot(color))
-            .child(backend)
-            .child(div().flex_1())
-            .when_some(self.state.current.as_ref(), |el, adapter| {
-                el.child(div().truncate().child(adapter.name.clone()))
-                    .child(adapter.ipv4.clone())
-                    .child(div().h(px(11.)).w(px(1.)).mx_1().bg(t.border))
+            .px_3()
+            .left(dot(color))
+            .left(backend)
+            .when_some(self.state.current.as_ref(), |bar, adapter| {
+                bar.right(div().truncate().child(adapter.name.clone()))
+                    .right(adapter.ipv4.clone())
+                    .right(Separator::vertical())
             })
-            .child(concat!("v", env!("CARGO_PKG_VERSION")))
+            .right(concat!("v", env!("CARGO_PKG_VERSION")))
     }
 
-    fn message(&self, text: String, cx: &mut Context<Self>) -> Div {
-        h_flex()
-            .gap_2()
-            .py_1()
-            .px_3()
-            .flex_shrink_0()
-            .bg(cx.theme().accent)
-            .child(Icon::new(IconName::Info).text_color(cx.theme().primary))
-            .child(div().flex_1().min_w_0().child(text))
-            .child(
-                Button::new("dismiss")
-                    .ghost()
-                    .small()
-                    .icon(IconName::Close)
-                    .tooltip("关闭提示")
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.message = None;
-                        cx.notify();
-                    })),
-            )
+    fn message(&self, text: String, cx: &Context<Self>) -> Alert {
+        Alert::info("notice", text)
+            .banner()
+            .small()
+            .on_close(cx.listener(|view, _, _, cx| {
+                view.message = None;
+                cx.notify();
+            }))
     }
 }
 
@@ -280,23 +249,7 @@ impl Render for Client {
             .text_size(px(13.))
             .text_color(cx.theme().foreground)
             .bg(cx.theme().background)
-            .child(
-                TitleBar::new().child(
-                    h_flex()
-                        .gap_2()
-                        .child(div().font_semibold().child(NAME))
-                        .child(
-                            Icon::new(IconName::ChevronRight)
-                                .small()
-                                .text_color(cx.theme().muted_foreground),
-                        )
-                        .child(
-                            div()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(self.page.title()),
-                        ),
-                ),
-            )
+            .child(TitleBar::new().child(Breadcrumb::new().child(NAME).child(self.page.title())))
             .child(
                 h_flex().flex_1().min_h_0().child(self.rail(cx)).child(
                     v_flex()
@@ -313,6 +266,5 @@ impl Render for Client {
                 ),
             )
             .child(self.footer(cx))
-            .children(gpui_kit::component::Root::render_dialog_layer(window, cx))
     }
 }

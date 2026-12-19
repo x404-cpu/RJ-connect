@@ -17,9 +17,10 @@ impl Client {
         let busy = state.diagnosing;
         let disabled = busy || !state.daemon;
         // Older services can still return retired checks.
-        let visible = state.diagnostics.iter().filter(|test| {
-            CHECKS.iter().any(|(id, _)| *id == test.id.as_str())
-        });
+        let visible = state
+            .diagnostics
+            .iter()
+            .filter(|test| CHECKS.iter().any(|(id, _)| *id == test.id.as_str()));
         let completed = visible.clone().count();
         let passed = visible.filter(|test| test.ok).count();
         let summary = if busy {
@@ -88,7 +89,20 @@ impl Client {
                             .on_click(|_, _, _| bridge::send(Command::Diagnose { id: None })),
                     ),
             )
-            .child(label(summary, cx))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .when(busy, |row| row.child(Spinner::new().small()))
+                    .when(!busy && completed > 0, |row| {
+                        let tag = if passed == completed {
+                            Tag::success()
+                        } else {
+                            Tag::warning()
+                        };
+                        row.child(tag.small().child(format!("{passed}/{completed}")))
+                    })
+                    .child(label(summary, cx)),
+            )
             .child(panel(cx).children(rows))
     }
 }
