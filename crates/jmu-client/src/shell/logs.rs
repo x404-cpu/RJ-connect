@@ -1,6 +1,7 @@
 use super::{widgets::*, *};
-use gpui::{uniform_list, ClipboardItem, Entity, UniformListScrollHandle};
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::empty::{Empty, EmptyHeader, EmptyTitle};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::{uniform_list, ClipboardItem, Entity, UniformListScrollHandle};
 
 #[derive(Default)]
 pub(super) struct Logs {
@@ -75,7 +76,7 @@ impl Client {
                 .collect()
         })
         .size_full()
-        .track_scroll(self.logs.scroll.clone());
+        .track_scroll(&self.logs.scroll);
 
         v_flex()
             .flex_1()
@@ -127,7 +128,9 @@ impl Client {
                         panel
                             .items_center()
                             .justify_center()
-                            .child(label("暂无匹配日志", cx))
+                            .child(Empty::new().header(
+                                EmptyHeader::new().title(EmptyTitle::new().child("暂无匹配日志")),
+                            ))
                     }),
             )
             .child(

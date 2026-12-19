@@ -4,17 +4,17 @@ mod bridge;
 mod palette;
 mod shell;
 
-use gpui::{
-    px, size, AppContext, Application, Bounds, TitlebarOptions, Window, WindowBounds, WindowOptions,
+use gpui_kit::assets::Assets;
+use gpui_kit::component::TitleBar;
+use gpui_kit::{
+    px, size, AppContext, Bounds, TaskExt, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
-use gpui_component::{Root, TitleBar};
-use gpui_component_assets::Assets;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindowAsync, SW_HIDE, SW_SHOW};
 
 const NAME: &str = "Ruijie Connect";
 
-// App::hide is a no-op on Windows in GPUI 0.2. Keep the window alive so
+// Keep the native window alive so
 // closing to the tray preserves both the GPUI context and the event pump.
 fn set_visible(window: &Window, visible: bool) {
     if let Ok(RawWindowHandle::Win32(handle)) =
@@ -37,9 +37,9 @@ fn set_visible(window: &Window, visible: bool) {
 fn main() {
     let tray = std::env::args_os().any(|arg| arg == "--tray");
     bridge::start();
-    Application::new().with_assets(Assets).run(move |cx| {
-        gpui_component::init(cx);
-        gpui_component::set_locale("zh-CN");
+    gpui_kit::application().with_assets(Assets).run(move |cx| {
+        gpui_kit::init(cx);
+        gpui_kit::component::set_locale("zh-CN");
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
                 title: Some(NAME.into()),
@@ -58,11 +58,10 @@ fn main() {
             ..Default::default()
         };
 
-        cx.open_window(options, |window, cx| {
+        gpui_kit::open_window(options, cx, |window, cx| {
             palette::apply("system", window, cx);
-            let client = cx.new(|cx| shell::Client::new(window, cx));
-            cx.new(|cx| Root::new(client, window, cx))
+            cx.new(|cx| shell::Client::new(window, cx))
         })
-        .expect("无法打开 Ruijie Connect 窗口");
+        .detach_and_log_err(cx);
     });
 }

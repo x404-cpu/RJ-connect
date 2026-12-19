@@ -10,9 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 jmu-ipc = { path = "../jmu-ipc" }
-gpui = "=0.2.2"
-gpui-component = "=0.5.1"
-gpui-component-assets = "=0.5.1"
+gpui-kit = "=1.0.0"
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Gdi",

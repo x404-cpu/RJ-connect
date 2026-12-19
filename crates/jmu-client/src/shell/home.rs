@@ -25,7 +25,7 @@ impl Client {
             .child(self.status(cx))
             .when_some(network_hint(self.state.phase), |el, hint| {
                 el.child(
-                    panel(cx).px(px(14.)).py(px(10.)).child(
+                    GroupBox::new().id("network-help").fill().child(
                         h_flex()
                             .gap_2()
                             .child(div().flex_1().min_w_0().text_size(px(13.)).child(hint))
@@ -97,7 +97,14 @@ impl Client {
                     .rounded_full()
                     .bg(color.opacity(0.13))
                     .justify_center()
-                    .child(Icon::new(icon).size(px(25.)).text_color(color)),
+                    .when(
+                        matches!(phase, Phase::Authenticating | Phase::Retrying),
+                        |el| el.child(Spinner::new().color(color)),
+                    )
+                    .when(
+                        !matches!(phase, Phase::Authenticating | Phase::Retrying),
+                        |el| el.child(Icon::new(icon).size(px(25.)).text_color(color)),
+                    ),
             )
             .child(
                 v_flex()
@@ -139,15 +146,14 @@ impl Client {
             )
     }
 
-    fn details(&self, cx: &mut Context<Self>) -> Div {
+    fn details(&self, cx: &mut Context<Self>) -> GroupBox {
         let state = &self.state;
         let nic = state.current.as_ref().cloned().unwrap_or_default();
         let settings = &state.settings;
 
-        panel(cx)
-            .px(px(17.))
-            .py(px(14.))
-            .gap(px(13.))
+        GroupBox::new()
+            .id("connection-details")
+            .fill()
             .child(
                 h_flex()
                     .justify_between()
@@ -186,48 +192,28 @@ impl Client {
                             })),
                     ),
             )
-            .child(divider(cx))
             .child(
-                h_flex()
-                    .gap_4()
-                    .child(field("校园网账号", &settings.account, cx))
-                    .child(field("服务", service_name(settings.service), cx)),
+                DescriptionList::horizontal()
+                    .small()
+                    .columns(2)
+                    .bordered(false)
+                    .label_width(px(86.))
+                    .item("校园网账号", value_or_empty(&settings.account), 1)
+                    .item("服务", service_name(settings.service), 1)
+                    .item("网卡", value_or_empty(&nic.name), 1)
+                    .item("IPv4 地址", value_or_empty(&nic.ipv4), 1)
+                    .item("最近心跳", value_or_empty(&state.heartbeat), 1)
+                    .item("认证方式", "802.1X", 1)
+                    .when(self.details, |list| {
+                        list.item("MAC 地址", value_or_empty(&nic.mac), 1)
+                            .item("子网掩码", value_or_empty(&nic.mask), 1)
+                            .item("默认网关", value_or_empty(&nic.gateway), 1)
+                            .item("DNS", value_or_empty(&nic.dns), 1)
+                            .item("上次认证", value_or_empty(&state.last_auth), 1)
+                            .item("重连次数", state.retries.to_string(), 1)
+                            .item("网卡描述", value_or_empty(&nic.description), 2)
+                    }),
             )
-            .child(
-                h_flex()
-                    .gap_4()
-                    .child(field("网卡", &nic.name, cx))
-                    .child(field("IPv4 地址", &nic.ipv4, cx)),
-            )
-            .child(
-                h_flex()
-                    .gap_4()
-                    .child(field("最近心跳", &state.heartbeat, cx))
-                    .child(field("认证方式", "802.1X", cx)),
-            )
-            .when(self.details, |panel| {
-                panel
-                    .child(divider(cx))
-                    .child(
-                        h_flex()
-                            .gap_4()
-                            .child(field("MAC 地址", &nic.mac, cx))
-                            .child(field("子网掩码", &nic.mask, cx)),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_4()
-                            .child(field("默认网关", &nic.gateway, cx))
-                            .child(field("DNS", &nic.dns, cx)),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_4()
-                            .child(field("上次认证", &state.last_auth, cx))
-                            .child(field("重连次数", &state.retries.to_string(), cx)),
-                    )
-                    .child(h_flex().child(field("网卡描述", &nic.description, cx)))
-            })
             .when(
                 state.phase.is_online() && !state.detail.is_empty(),
                 |panel| {

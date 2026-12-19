@@ -1,5 +1,5 @@
 use super::{widgets::*, *};
-use gpui_component::{
+use gpui_kit::component::{
     button::ButtonGroup, dialog::DialogButtonProps, switch::Switch, Selectable, WindowExt,
 };
 use jmu_ipc::Settings;
@@ -10,8 +10,7 @@ fn row(name: &'static str, description: &str, control: impl IntoElement, cx: &Ap
     h_flex()
         .w_full()
         .gap_3()
-        .px_4()
-        .py(px(10.))
+        .py(px(2.))
         .child(
             v_flex()
                 .flex_1()
@@ -31,7 +30,7 @@ fn confirm_mode(enabled: bool, window: &mut Window, cx: &mut App) {
     } else {
         "用户模式"
     };
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_alert_dialog(cx, move |dialog, _, _| {
         dialog.title(format!("切换到{mode}？"))
             .child("切换会中断当前连接，并请求管理员授权。两种模式的账号、密码和配置分别保存在各自的 Windows 身份下，切换后可能需要重新登录。")
             .confirm()
@@ -85,7 +84,7 @@ impl Client {
                     .label("更新")
                     .on_click(move |_, window, cx| {
                         let version = version.clone();
-                        window.open_dialog(cx, move |dialog, _, _| {
+                        window.open_alert_dialog(cx, move |dialog, _, _| {
                             dialog
                                 .title(format!("安装 {version}？"))
                                 .child("将从 GitHub Releases 下载安装程序，安装时可能短暂断网。")
@@ -174,7 +173,9 @@ impl Client {
             .child(heading("设置"))
             .child(self.network_panel(cx))
             .child(
-                panel(cx)
+                GroupBox::new()
+                    .id("settings-account")
+                    .fill()
                     .child(row(
                         "校园网账号",
                         &account,
@@ -200,7 +201,9 @@ impl Client {
                     )),
             )
             .child(
-                panel(cx)
+                GroupBox::new()
+                    .id("settings-connection")
+                    .fill()
                     .child(row(
                         "启动后自动认证",
                         if s.remember {
@@ -231,7 +234,9 @@ impl Client {
                     )),
             )
             .child(
-                panel(cx)
+                GroupBox::new()
+                    .id("settings-preferences")
+                    .fill()
                     .child(row(
                         "外观",
                         "",
@@ -247,7 +252,9 @@ impl Client {
                     )),
             )
             .child(
-                panel(cx)
+                GroupBox::new()
+                    .id("settings-updates")
+                    .fill()
                     .child(row(
                         "自动检查更新",
                         "从 GitHub Releases 检查新版本，安装前会询问",
@@ -275,57 +282,98 @@ impl Client {
 }
 
 impl Client {
-    fn network_panel(&self, cx: &Context<Self>) -> Div {
-        use gpui_component::input::{Input, InputState};
+    fn network_panel(&self, cx: &Context<Self>) -> GroupBox {
+        use gpui_kit::component::input::{Input, InputState};
         let editable = self.state.daemon && self.state.service_mode;
-        let mut card = panel(cx).p_4().gap_2().child(
-            h_flex().justify_between()
+        let mut card = GroupBox::new().id("wired").fill().child(
+            h_flex()
+                .justify_between()
                 .child(div().font_medium().child("有线网络配置"))
-                .child(label("阿里公共 DNS · DoH", cx))
+                .child(Tag::info().outline().small().child("阿里公共 DNS · DoH")),
         );
         let names = ["静态 IPv4 地址", "子网掩码", "默认网关"];
         if let Some(fields) = &self.wired {
-            for (name, field) in names.into_iter().zip(fields) {
-                card = card.child(h_flex().gap_3()
-                    .child(label(name, cx).w(px(104.)).flex_shrink_0())
-                    .child(div().min_w_0().flex_1().child(Input::new(field))));
-            }
-            card = card.child(h_flex().justify_end().gap_2()
-                .child(Button::new("cancel-wired").small().label("取消")
-                    .on_click(cx.listener(|view, _, _, cx| {view.wired = None; cx.notify();})))
-                .child(Button::new("save-wired").small().primary().disabled(!editable).label("保存配置")
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        let Some(inputs) = &view.wired else {return};
-                        let mut s = view.state.settings.clone();
-                        s.wired = std::array::from_fn(|i| inputs[i].read(cx).value().trim().to_owned());
-                        match s.static_prefix() {
-                            Ok(Some(_)) => {
+            card = card.child(
+                Form::horizontal().label_width(px(110.)).children(
+                    names
+                        .into_iter()
+                        .zip(fields)
+                        .map(|(name, input)| Field::new().label(name).child(Input::new(input))),
+                ),
+            );
+            card = card.child(
+                h_flex()
+                    .justify_end()
+                    .gap_2()
+                    .child(
+                        Button::new("cancel-wired")
+                            .small()
+                            .label("取消")
+                            .on_click(cx.listener(|view, _, _, cx| {
                                 view.wired = None;
-                                view.message = None;
-                                view.save_preference(|old| old.wired = s.wired, window, cx);
-                            }
-                            result => {
-                                view.message = Some(result.err().unwrap_or("请填写三个网络参数").into());
                                 cx.notify();
-                            }
-                        }
-                    }))));
+                            })),
+                    )
+                    .child(
+                        Button::new("save-wired")
+                            .small()
+                            .primary()
+                            .disabled(!editable)
+                            .label("保存配置")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                let Some(inputs) = &view.wired else { return };
+                                let mut s = view.state.settings.clone();
+                                s.wired = std::array::from_fn(|i| {
+                                    inputs[i].read(cx).value().trim().to_owned()
+                                });
+                                match s.static_prefix() {
+                                    Ok(Some(_)) => {
+                                        view.wired = None;
+                                        view.message = None;
+                                        view.save_preference(|old| old.wired = s.wired, window, cx);
+                                    }
+                                    result => {
+                                        view.message = Some(
+                                            result.err().unwrap_or("请填写三个网络参数").into(),
+                                        );
+                                        cx.notify();
+                                    }
+                                }
+                            })),
+                    ),
+            );
         } else {
             let mut fields = h_flex().gap_3();
             for (name, value) in names.into_iter().zip(&self.state.settings.wired) {
-                fields = fields.child(v_flex().flex_1().gap_1()
-                    .child(label(name,cx)).child(value_or_empty(value)));
+                fields = fields.child(
+                    v_flex()
+                        .flex_1()
+                        .gap_1()
+                        .child(label(name, cx))
+                        .child(value_or_empty(value)),
+                );
             }
-            card = card.child(fields).child(Button::new("edit-wired").small()
-                .disabled(!editable).label("编辑网络配置")
-                .on_click(cx.listener(|view, _, window, cx| {
-                    view.wired = Some(view.state.settings.wired.clone().map(|v|
-                        cx.new(|cx| InputState::new(window, cx).default_value(v))));
-                    cx.notify();
-                })));
+            card = card.child(fields).child(
+                Button::new("edit-wired")
+                    .small()
+                    .disabled(!editable)
+                    .label("编辑网络配置")
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.wired =
+                            Some(view.state.settings.wired.clone().map(|v| {
+                                cx.new(|cx| InputState::new(window, cx).default_value(v))
+                            }));
+                        cx.notify();
+                    })),
+            );
         }
-        card.child(label(if editable {
-            "认证成功后启用，断开后恢复 DHCP 和自动 DNS。修改后重新连接生效。"
-        } else { "静态地址需要 Windows 服务模式。" }, cx))
+        card.child(label(
+            if editable {
+                "认证成功后启用，断开后恢复 DHCP 和自动 DNS。修改后重新连接生效。"
+            } else {
+                "静态地址需要 Windows 服务模式。"
+            },
+            cx,
+        ))
     }
 }

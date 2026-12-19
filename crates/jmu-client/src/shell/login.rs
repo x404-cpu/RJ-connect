@@ -1,11 +1,11 @@
 use super::{widgets::*, *};
-use gpui::Entity;
-use gpui_component::{
+use gpui_kit::component::{
     button::ButtonGroup,
     checkbox::Checkbox,
     input::{Input, InputEvent, InputState},
     Selectable,
 };
+use gpui_kit::Entity;
 use std::time::Instant;
 
 pub(super) struct Login {
@@ -153,7 +153,7 @@ impl Client {
         cx.notify();
     }
 
-    pub(super) fn login_form(&self, login: &Login, cx: &mut Context<Self>) -> Div {
+    pub(super) fn login_form(&self, login: &Login, cx: &mut Context<Self>) -> GroupBox {
         let busy = self.state.phase == Phase::Authenticating || login.submitting();
         let service_buttons = SERVICES.iter().enumerate().map(|(index, &name)| {
             Button::new(("service", index))
@@ -166,9 +166,9 @@ impl Client {
                     }
                 }))
         });
-        panel(cx)
-            .p(px(19.))
-            .gap_4()
+        GroupBox::new()
+            .id("login")
+            .fill()
             .child(
                 h_flex()
                     .justify_between()
@@ -189,22 +189,16 @@ impl Client {
                     ),
             )
             .child(
-                h_flex()
-                    .gap_4()
+                Form::vertical()
+                    .columns(2)
                     .child(
-                        v_flex()
-                            .min_w_0()
-                            .flex_1()
-                            .gap_2()
-                            .child(label("校园网账号", cx))
+                        Field::new()
+                            .label("校园网账号")
                             .child(Input::new(&login.account).tab_index(1).cleanable(true)),
                     )
                     .child(
-                        v_flex()
-                            .min_w_0()
-                            .flex_1()
-                            .gap_2()
-                            .child(label("密码", cx))
+                        Field::new()
+                            .label("密码")
                             .child(Input::new(&login.password).tab_index(2).mask_toggle()),
                     ),
             )
