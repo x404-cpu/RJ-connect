@@ -50,6 +50,23 @@ pub(super) fn probe(context: &Context<'_>) -> Outcome {
         .dns
         .parse::<Ipv4Addr>()
         .map_err(|_| "有线网卡没有 IPv4 DNS 服务器")?;
+    if server == Ipv4Addr::new(223,5,5,5) {
+        use std::os::windows::process::CommandExt;
+        let addr = context.wired()?.ipv4.parse::<Ipv4Addr>().map_err(|_| "未取得有线 IPv4 地址")?;
+        if addr.is_link_local() || addr.is_unspecified() { return Err("有线 IPv4 地址不可用"); }
+        let root = std::env::var_os("SystemRoot").ok_or("未找到系统目录")?;
+        // RFC 8484 GET for dns.alidns.com A, transaction ID zero. Pin the
+        // bootstrap address while retaining hostname and TLS verification.
+        let response = std::process::Command::new(std::path::PathBuf::from(root).join(r"System32\curl.exe"))
+            .args(["-q", "-fsS", "--noproxy", "*", "--interface", &addr.to_string(),
+                "--resolve", "dns.alidns.com:443:223.5.5.5", "--max-time", "5",
+                "--max-filesize", "65535", "-H", "accept: application/dns-message",
+                "https://dns.alidns.com/dns-query?dns=AAABAAABAAAAAAAAA2RucwZhbGlkbnMDY29tAAABAAE"])
+            .creation_flags(0x08000000).output().map_err(|_| "无法启动系统 DoH 检测")?;
+        if !response.status.success() { return Err("阿里 DoH 请求失败，请检查有线路由和 TLS"); }
+        validate(0, &response.stdout)?;
+        return Ok("阿里 DoH 已通过有线网络返回 IPv4 记录");
+    }
     if server.is_loopback()
         || server.is_unspecified()
         || server.is_multicast()

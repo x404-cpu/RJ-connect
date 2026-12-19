@@ -31,10 +31,32 @@ struct Daemon {
     scan: Instant,
     diagnostics: Option<Receiver<Vec<Diagnostic>>>,
     health: Option<Receiver<(bool, bool)>>,
+    network: Option<std::process::Child>,
     next_check: Instant,
 }
 
+fn configure(guid: &str, settings: &jmu_ipc::Settings, prefix: u32) -> io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let root = std::env::var_os("SystemRoot").ok_or(io::ErrorKind::NotFound)?;
+    Command::new(PathBuf::from(root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", include_str!("wired.ps1")])
+        .env("RJ_GUID", guid)
+        .env("RJ_ADDR", &settings.wired[0])
+        .env("RJ_PREFIX", prefix.to_string())
+        .env("RJ_GW", &settings.wired[2])
+        .creation_flags(0x08000000)
+        .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
+}
+
 impl Daemon {
+    fn release_network(&mut self) {
+        if let Some(mut process) = self.network.take() {
+            // EOF also triggers cleanup if the service process dies.
+            drop(process.stdin.take());
+            thread::spawn(move || { let _ = process.wait(); });
+        }
+    }
     fn log(&mut self, msg: &str) {
         let path = self.dir.join("logs");
         platform::append_log(&path, msg);
@@ -47,6 +69,7 @@ impl Daemon {
         self.state.phase = p;
         self.state.detail = msg.into();
         if !p.is_online() {
+            self.release_network();
             self.since = None;
             self.health = None;
             self.state.online_secs = 0;
@@ -112,6 +135,14 @@ impl Daemon {
                         self.policy.attempts = 0;
                         self.state.needs_adapter = false;
                         self.next_check = Instant::now() + Duration::from_secs(2);
+                        if self.state.service_mode && self.network.is_none() {
+                            let settings = &self.profile.settings;
+                            if let (Some(nic), Ok(Some(prefix))) = (&self.state.current, settings.static_prefix()) {
+                                self.network = configure(&nic.guid, settings, prefix).ok();
+                                self.next_check = Instant::now() + Duration::from_secs(10);
+                                if self.network.is_none() { self.log("无法启动静态网络配置"); }
+                            }
+                        }
                         self.phase(Phase::Authenticated, "学校认证已通过");
                         "学校认证已通过"
                     }
@@ -142,6 +173,11 @@ impl Daemon {
         }
     }
     fn tick(&mut self) {
+        if self.network.as_mut().is_some_and(|p| matches!(p.try_wait(), Ok(Some(_)))) {
+            self.network = None;
+            self.log("静态配置未生效，请检查地址冲突、DHCP 初始状态和 Windows DoH 支持");
+            self.state.detail = "静态配置失败，请检查网络配置和日志".into();
+        }
         if Instant::now() >= self.scan {
             self.scan();
         }
@@ -201,6 +237,7 @@ impl Daemon {
                 password,
             } => {
                 let password = Zeroizing::new(password);
+                settings.static_prefix()?;
                 if settings.service > 3
                     || settings.account.len() > 192
                     || settings.adapter.len() > 64
@@ -296,6 +333,7 @@ pub fn run(service: bool, owner: String, stop: Receiver<()>) -> io::Result<()> {
         session: None,
         since: None,
         scan: now,
+        network: None,
         next_check: now,
         diagnostics: None,
         health: None,
@@ -335,5 +373,6 @@ pub fn run(service: bool, owner: String, stop: Receiver<()>) -> io::Result<()> {
             }
         }
     }
+    if let Some(mut child) = d.network.take() { let _ = child.wait(); }
     Ok(())
 }

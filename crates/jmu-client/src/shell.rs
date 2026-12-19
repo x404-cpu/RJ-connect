@@ -61,6 +61,7 @@ pub struct Client {
     state: Snapshot,
     ready: bool,
     details: bool,
+    wired: Option<[gpui::Entity<gpui_component::input::InputState>; 3]>,
     chosen_adapter: String,
     login: Option<login::Login>,
     logs: logs::Logs,
@@ -111,6 +112,7 @@ impl Client {
                     && state.daemon
                     && self.state.service_mode != state.service_mode
                 {
+                    self.wired = None;
                     self.login = None;
                 }
                 let show_picker = state.needs_adapter && !self.state.needs_adapter;

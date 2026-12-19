@@ -172,6 +172,7 @@ impl Client {
         v_flex()
             .gap_3()
             .child(heading("设置"))
+            .child(self.network_panel(cx))
             .child(
                 panel(cx)
                     .child(row(
@@ -270,5 +271,61 @@ impl Client {
                         cx,
                     )),
             )
+    }
+}
+
+impl Client {
+    fn network_panel(&self, cx: &mut Context<Self>) -> Div {
+        use gpui_component::input::{Input, InputState};
+        let editable = self.state.daemon && self.state.service_mode;
+        let mut card = panel(cx).p_4().gap_2().child(
+            h_flex().justify_between()
+                .child(div().font_medium().child("有线网络配置"))
+                .child(label("阿里公共 DNS · DoH", cx))
+        );
+        let names = ["静态 IPv4 地址", "子网掩码", "默认网关"];
+        if let Some(fields) = &self.wired {
+            for (name, field) in names.into_iter().zip(fields) {
+                card = card.child(h_flex().gap_3()
+                    .child(label(name, cx).w(px(104.)).flex_shrink_0())
+                    .child(div().min_w_0().flex_1().child(Input::new(field))));
+            }
+            card = card.child(h_flex().justify_end().gap_2()
+                .child(Button::new("cancel-wired").small().label("取消")
+                    .on_click(cx.listener(|view, _, _, cx| {view.wired = None; cx.notify();})))
+                .child(Button::new("save-wired").small().primary().disabled(!editable).label("保存配置")
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        let Some(inputs) = &view.wired else {return};
+                        let mut s = view.state.settings.clone();
+                        s.wired = std::array::from_fn(|i| inputs[i].read(cx).value().trim().to_owned());
+                        match s.static_prefix() {
+                            Ok(Some(_)) => {
+                                view.wired = None;
+                                view.message = None;
+                                view.save_preference(|old| old.wired = s.wired, window, cx);
+                            }
+                            result => {
+                                view.message = Some(result.err().unwrap_or("请填写三个网络参数").into());
+                                cx.notify();
+                            }
+                        }
+                    }))));
+        } else {
+            let mut fields = h_flex().gap_3();
+            for (name, value) in names.into_iter().zip(&self.state.settings.wired) {
+                fields = fields.child(v_flex().flex_1().gap_1()
+                    .child(label(name,cx)).child(value_or_empty(value)));
+            }
+            card = card.child(fields).child(Button::new("edit-wired").small()
+                .disabled(!editable).label("编辑网络配置")
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.wired = Some(view.state.settings.wired.clone().map(|v|
+                        cx.new(|cx| InputState::new(window, cx).default_value(v))));
+                    cx.notify();
+                })));
+        }
+        card.child(label(if editable {
+            "认证成功后启用，断开后恢复 DHCP 和自动 DNS。修改后重新连接生效。"
+        } else { "静态地址需要 Windows 服务模式。" }, cx))
     }
 }

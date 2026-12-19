@@ -34,6 +34,7 @@ pub struct Settings {
     pub theme: String,
     pub debug: bool,
     pub update_check: bool,
+    pub wired: [String; 3],
 }
 
 impl Default for Settings {
@@ -48,6 +49,7 @@ impl Default for Settings {
             theme: "system".into(),
             debug: false,
             update_check: true,
+            wired: Default::default(),
         }
     }
 }
@@ -144,3 +146,38 @@ pub struct Reply {
 }
 
 pub mod pipe;
+
+impl Settings {
+    pub fn static_prefix(&self) -> Result<Option<u32>, &'static str> {
+        use std::net::Ipv4Addr;
+        let [ip, mask, gateway] = &self.wired;
+        if self.wired.iter().all(String::is_empty) { return Ok(None); }
+        let parse = |s: &str| s.parse::<Ipv4Addr>().map(u32::from).map_err(|_| "请输入完整的 IPv4 地址、掩码和网关");
+        let (a,m,g) = (parse(ip)?,parse(mask)?,parse(gateway)?);
+        let bits = m.leading_ones();
+        if !(1..=30).contains(&bits) || m != u32::MAX << (32-bits) {
+            return Err("请填写连续的子网掩码");
+        }
+        for n in [a,g] {
+            if matches!(n >> 24, 0 | 127 | 224..=255) || n >> 16 == 0xa9fe || n & !m == 0 || n & !m == !m {
+                return Err("IP 和网关必须是有效的单播主机地址");
+            }
+        }
+        if a == g || a & m != g & m { return Err("网关须与 IP 同网段且地址不同"); }
+        Ok(Some(bits))
+    }
+}
+
+#[test]
+fn wired_validation() {
+    let mut s = Settings::default();
+    assert_eq!(s.static_prefix(), Ok(None));
+    s.wired = ["192.0.2.8","255.255.255.0","192.0.2.1"].map(String::from);
+    assert_eq!(s.static_prefix(), Ok(Some(24)));
+    for bad in ["192.0.2.0","192.0.2.255","192.0.2.1","192.0.3.1","bad"] {
+        s.wired[0] = bad.into();
+        assert!(s.static_prefix().is_err());
+    }
+    s.wired = ["192.0.2.8","255.0.255.0","192.0.2.1"].map(String::from);
+    assert!(s.static_prefix().is_err());
+}
