@@ -23,3 +23,7 @@ add_executable(windows_auth tests/windows_auth.c src/windows/auth.c)
 target_link_libraries(windows_auth PRIVATE frames)
 add_test(NAME windows_auth COMMAND windows_auth)
 set_tests_properties(windows_auth PROPERTIES TIMEOUT 10)
+
+add_executable(windows_adapter tests/windows_adapter.c)
+target_link_libraries(windows_adapter PRIVATE jmusupplicant)
+add_test(NAME windows_adapter COMMAND windows_adapter)

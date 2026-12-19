@@ -55,6 +55,22 @@ static int ipv4(SOCKET_ADDRESS address, struct in_addr *ip)
     return 1;
 }
 
+void win_auth_ipv4(const IP_ADAPTER_UNICAST_ADDRESS *first, NIC_STRUCT *out)
+{
+    out->ipaddr.s_addr = out->netmask.s_addr = 0;
+    /* A wired 802.1X port may not receive an IPv4 address until after login. */
+    for (const IP_ADAPTER_UNICAST_ADDRESS *u = first; u; u = u->Next) {
+        struct in_addr candidate;
+        if (u->DadState == IpDadStatePreferred && u->OnLinkPrefixLength <= 32 &&
+            ipv4(u->Address, &candidate) && candidate.s_addr != 0 &&
+            (ntohl(candidate.s_addr) & 0xffff0000UL) != 0xa9fe0000UL) {
+            out->ipaddr = candidate;
+            ConvertLengthToIpv4Mask(u->OnLinkPrefixLength, &out->netmask.s_addr);
+            break;
+        }
+    }
+}
+
 static int fill_adapter(const IP_ADAPTER_ADDRESSES *a, NIC_STRUCT *out)
 {
     memset(out, 0, sizeof(*out));
@@ -62,14 +78,7 @@ static int fill_adapter(const IP_ADAPTER_ADDRESSES *a, NIC_STRUCT *out)
     if (n < 0 || (size_t)n >= sizeof(out->nic_name))
         return -1;
     memcpy(out->nic_MAC, a->PhysicalAddress, sizeof(out->nic_MAC));
-    /* A wired 802.1X port may not receive an IPv4 address until after login. */
-    for (IP_ADAPTER_UNICAST_ADDRESS *u = a->FirstUnicastAddress; u; u = u->Next) {
-        if (u->DadState == IpDadStatePreferred && u->OnLinkPrefixLength <= 32 &&
-            ipv4(u->Address, &out->ipaddr)) {
-            ConvertLengthToIpv4Mask(u->OnLinkPrefixLength, &out->netmask.s_addr);
-            break;
-        }
-    }
+    win_auth_ipv4(a->FirstUnicastAddress, out);
     for (IP_ADAPTER_GATEWAY_ADDRESS *g = a->FirstGatewayAddress; g; g = g->Next)
         if (ipv4(g->Address, &out->gateway))
             break;
