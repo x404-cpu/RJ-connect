@@ -275,7 +275,7 @@ impl Client {
 }
 
 impl Client {
-    fn network_panel(&self, cx: &mut Context<Self>) -> Div {
+    fn network_panel(&self, cx: &Context<Self>) -> Div {
         use gpui_component::input::{Input, InputState};
         let editable = self.state.daemon && self.state.service_mode;
         let mut card = panel(cx).p_4().gap_2().child(
