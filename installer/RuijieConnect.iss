@@ -40,11 +40,14 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 
 [Files]
 Source: "..\target\release\RuijieConnect.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\target\release\jmu-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\rj-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"
 Source: "..\native\jmusupplicant\LICENSE"; DestDir: "{app}\jmusupplicant"
 Source: "..\native\jmusupplicant\NOTICE"; DestDir: "{app}\jmusupplicant"
 Source: "Inno-LICENSE.txt"; DestDir: "{app}"
+
+[InstallDelete]
+Type: files; Name: "{app}\jmu-daemon.exe"
 
 [Icons]
 Name: "{commonprograms}\Ruijie Connect"; Filename: "{app}\RuijieConnect.exe"
@@ -81,7 +84,7 @@ function DaemonCommand(const Params: String): Boolean;
 var
   Code: Integer;
 begin
-  Result := Exec(ExpandConstant('{app}\jmu-daemon.exe'), Params, ExpandConstant('{app}'),
+  Result := Exec(ExpandConstant('{app}\rj-daemon.exe'), Params, ExpandConstant('{app}'),
                  SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
@@ -105,7 +108,13 @@ begin
     end;
     if CheckForMutexes('Local\RuijieConnect.Client') then Exit;
   end;
-  if FileExists(ExpandConstant('{app}\jmu-daemon.exe')) then
+  { Upgrade from v0.1.0 before installing the renamed service. }
+  if FileExists(ExpandConstant('{app}\jmu-daemon.exe')) then begin
+    if not Exec(ExpandConstant('{app}\jmu-daemon.exe'), '--disable-service',
+                ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then Exit;
+    if Code <> 0 then Exit;
+  end;
+  if FileExists(ExpandConstant('{app}\rj-daemon.exe')) then
     if not DaemonCommand('--disable-service') then Exit;
   Result := True;
 end;
@@ -132,7 +141,7 @@ end;
 procedure CurStepChanged(Step: TSetupStep);
 begin
   if Step = ssPostInstall then begin
-    if not DaemonCommand('--enable-service ' + OwnerSid) or not ServiceRunning('JmuDaemon', False) then
+    if not DaemonCommand('--enable-service ' + OwnerSid) or not ServiceRunning('RjDaemon', False) then
       RaiseException('无法注册或启动认证服务。请检查 Windows 服务权限，再重新运行安装程序。');
     if not ConfigureUser(OwnerSid, WizardIsTaskSelected('startup'), False) then
       SuppressibleMsgBox('认证服务已安装，但未能设置当前账户的开机启动项。',

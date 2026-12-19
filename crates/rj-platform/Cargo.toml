@@ -1,0 +1,27 @@
+[package]
+name = "rj-platform"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rj-ipc = { path = "../rj-ipc" }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_System_IO",
+    "Win32_System_Services",
+    "Win32_System_SystemInformation",
+] }
+dns-parser = "0.8"
+getrandom = "0.4"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+tokio = { version = "1", features = ["rt", "time", "net"] }
+webpki-roots = "1"
+socket2 = "0.6"
+time = { version = "0.3", features = ["local-offset", "macros", "parsing"] }
+
+[dev-dependencies]
+tempfile = "3"

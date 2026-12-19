@@ -11,3 +11,10 @@
 **/credentials*
 *.pcap*
 *.dmp
+
+# Local diagnostics and credentials
+*.pem
+*.pfx
+*.key
+RuijieConnect-*.txt
+__pycache__/

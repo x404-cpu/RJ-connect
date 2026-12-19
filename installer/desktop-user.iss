@@ -117,6 +117,8 @@ begin
       Result := False;
       Exit;
     end;
+    if not DelTree(Logs + '\rj-????-??-??.log', False, True, False) then
+      Result := False;
     if not DelTree(Logs + '\jmu-????-??-??.log', False, True, False) then
       Result := False;
     RemoveDir(Logs);

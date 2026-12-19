@@ -1,8 +1,8 @@
 # Run against an isolated, empty profile. No Connect command is ever sent.
 param([Parameter(Mandatory)][string]$Daemon)
 $ErrorActionPreference = 'Stop'
-if ((Get-Process -Name jmu-daemon -ErrorAction SilentlyContinue) -or
-    (Get-Service -Name JmuDaemon -ErrorAction SilentlyContinue)) {
+if ((Get-Process -Name rj-daemon,jmu-daemon -ErrorAction SilentlyContinue) -or
+    (Get-Service -Name RjDaemon,JmuDaemon -ErrorAction SilentlyContinue)) {
     throw '已有认证后台，跳过隔离测试。'
 }
 $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value

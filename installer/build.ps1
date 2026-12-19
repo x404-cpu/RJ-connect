@@ -17,7 +17,7 @@ if (-not $Iscc) {
 }
 if (-not $Iscc) { throw '请先安装 Inno Setup 6.5 或更高的 6.x 版本。' }
 
-foreach ($file in @('RuijieConnect.exe', 'jmu-daemon.exe')) {
+foreach ($file in @('RuijieConnect.exe', 'rj-daemon.exe')) {
     $path = Join-Path $root "target\release\$file"
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "缺少 $file，请先执行 cargo build --release --locked。"
