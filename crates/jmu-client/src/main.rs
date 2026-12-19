@@ -4,11 +4,11 @@ mod bridge;
 mod palette;
 mod shell;
 
-use gpui::{
-    px, size, AppContext, Application, Bounds, TitlebarOptions, Window, WindowBounds, WindowOptions,
+use gpui_kit::{
+    px, size, AppContext, Bounds, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
-use gpui_component::{Root, TitleBar};
-use gpui_component_assets::Assets;
+use gpui_kit::component::{Root, TitleBar};
+use gpui_kit::assets::Assets;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindowAsync, SW_HIDE, SW_SHOW};
 
@@ -37,9 +37,9 @@ fn set_visible(window: &Window, visible: bool) {
 fn main() {
     let tray = std::env::args_os().any(|arg| arg == "--tray");
     bridge::start();
-    Application::new().with_assets(Assets).run(move |cx| {
-        gpui_component::init(cx);
-        gpui_component::set_locale("zh-CN");
+    gpui_kit::application().with_assets(Assets).run(move |cx| {
+        gpui_kit::init(cx);
+        gpui_kit::component::set_locale("zh-CN");
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
                 title: Some(NAME.into()),

@@ -8,8 +8,8 @@ mod widgets;
 use palette::phase_color;
 use std::time::Duration;
 
-use gpui::{div, prelude::*, px, App, Context, Div, Hsla, Timer, Window};
-use gpui_component::{
+use gpui_kit::{div, prelude::*, px, App, Context, Div, Hsla, Timer, Window};
+use gpui_kit::component::{
     button::{Button, ButtonVariants},
     h_flex,
     scroll::ScrollableElement,
@@ -61,7 +61,7 @@ pub struct Client {
     state: Snapshot,
     ready: bool,
     details: bool,
-    wired: Option<[gpui::Entity<gpui_component::input::InputState>; 3]>,
+    wired: Option<[gpui_kit::Entity<gpui_kit::component::input::InputState>; 3]>,
     chosen_adapter: String,
     login: Option<login::Login>,
     logs: logs::Logs,
@@ -313,6 +313,6 @@ impl Render for Client {
                 ),
             )
             .child(self.footer(cx))
-            .children(gpui_component::Root::render_dialog_layer(window, cx))
+            .children(gpui_kit::component::Root::render_dialog_layer(window, cx))
     }
 }

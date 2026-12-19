@@ -1,6 +1,6 @@
 use super::{widgets::*, *};
-use gpui::{uniform_list, ClipboardItem, Entity, UniformListScrollHandle};
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_kit::{uniform_list, ClipboardItem, Entity, UniformListScrollHandle};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 
 #[derive(Default)]
 pub(super) struct Logs {

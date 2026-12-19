@@ -1,0 +1,28 @@
+name: Check Kit migration
+on:
+  push:
+    branches: [migrate/gpui-kit-1]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          shared-key: kit
+      - shell: pwsh
+        run: |
+          $env:GPUI_FXC_PATH = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe' | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          cargo check -p jmu-client 2>&1 | Tee-Object check.txt
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check
+          path: |
+            check.txt
+            Cargo.lock

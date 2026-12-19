@@ -1,6 +1,6 @@
 use super::{widgets::*, *};
-use gpui::Entity;
-use gpui_component::{
+use gpui_kit::Entity;
+use gpui_kit::component::{
     button::ButtonGroup,
     checkbox::Checkbox,
     input::{Input, InputEvent, InputState},

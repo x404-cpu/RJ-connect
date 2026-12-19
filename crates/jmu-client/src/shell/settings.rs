@@ -1,5 +1,5 @@
 use super::{widgets::*, *};
-use gpui_component::{
+use gpui_kit::component::{
     button::ButtonGroup, dialog::DialogButtonProps, switch::Switch, Selectable, WindowExt,
 };
 use jmu_ipc::Settings;
@@ -276,7 +276,7 @@ impl Client {
 
 impl Client {
     fn network_panel(&self, cx: &Context<Self>) -> Div {
-        use gpui_component::input::{Input, InputState};
+        use gpui_kit::component::input::{Input, InputState};
         let editable = self.state.daemon && self.state.service_mode;
         let mut card = panel(cx).p_4().gap_2().child(
             h_flex().justify_between()
