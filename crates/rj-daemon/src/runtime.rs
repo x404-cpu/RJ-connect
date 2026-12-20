@@ -204,7 +204,9 @@ impl Daemon {
     fn tick(&mut self) {
         if let Some(status) = self.network.as_mut().and_then(|p| p.try_wait().ok().flatten()) {
             self.network = None;
-            let reason = if cfg!(target_os = "linux") {
+            let reason = if cfg!(target_os = "linux") && status.code() == Some(23) {
+                "NetworkManager 实际地址、网关或 DNS 不匹配，已请求回滚"
+            } else if cfg!(target_os = "linux") {
                 "静态配置未生效，请检查 NetworkManager 权限、原连接的 DHCP 设置及地址冲突"
             } else {
                 match status.code() {
@@ -315,7 +317,7 @@ impl Daemon {
                         String::new()
                     }
                 });
-                let refresh = cfg!(windows) && self.state.service_mode && self.state.phase.is_online()
+                let refresh = (cfg!(target_os = "linux") || self.state.service_mode) && self.state.phase.is_online()
                     && (settings.wired != self.profile.settings.wired ||
                         (self.network.is_none() && !settings.wired[0].is_empty()));
                 let changed = settings.adapter != self.profile.settings.adapter;

@@ -21,5 +21,14 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y libfontconfig1-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-dev libwayland-dev libvulkan-dev
-      - run: cargo build --workspace --locked
-      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked --release
+      - run: cargo test --workspace --locked --release
+      - run: |
+          mkdir RJ-connect
+          cp target/release/{RuijieConnect,rj-daemon} scripts/start-linux.sh README.md LICENSE native/jmusupplicant/NOTICE RJ-connect/
+          chmod +x RJ-connect/start-linux.sh
+          tar czf RuijieConnect-Linux-x64.tar.gz RJ-connect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RuijieConnect-Linux-x64
+          path: RuijieConnect-Linux-x64.tar.gz

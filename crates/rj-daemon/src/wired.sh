@@ -53,6 +53,14 @@ current=$(active)
 attempted=1
 nm connection up uuid "$uuid" ifname "$dev"
 [[ $(active) == "$uuid" ]]
+for field in ADDRESS GATEWAY DNS; do
+    case $field in
+        ADDRESS) expected="$RJ_ADDR/$RJ_PREFIX" ;;
+        GATEWAY) expected="$RJ_GW" ;;
+        DNS) expected=223.5.5.5 ;;
+    esac
+    nm -g "IP4.$field" device show "$dev" | grep -Fx "$expected" >/dev/null || exit 23
+done
 while true; do
     if IFS= read -r -t 3; then break; else status=$?; fi
     (( status > 128 )) || break

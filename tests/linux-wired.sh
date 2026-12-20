@@ -16,6 +16,9 @@ cd "$XDG_RUNTIME_DIR"
 shift 2
 echo "$*" >> calls
 case "$*" in
+    '-g IP4.ADDRESS '*) echo "${addr:-$RJ_ADDR/$RJ_PREFIX}" ;;
+    '-g IP4.GATEWAY '*) echo "${gw:-$RJ_GW}" ;;
+    '-g IP4.DNS '*) echo "${dns:-223.5.5.5}" ;;
     '-g GENERAL.CON-UUID '*) cat active ;;
     '-g CONNECTIONS.AVAILABLE-CONNECTIONS '*) echo "$original_id | Wired" ;;
     '-g ipv4.method '*) echo "${method:-auto}" ;;
@@ -36,6 +39,10 @@ grep -q 'connection delete uuid' "$tmp/calls"
 [[ $(cat "$tmp/active") == "$original_id" ]]
 if fail=1 bash "$tmp/helper" </dev/null; then exit 1; fi
 [[ $(cat "$tmp/active") == "$original_id" ]]
+for field in addr gw dns; do
+    if env "$field=invalid" bash "$tmp/helper" </dev/null; then exit 1; else [[ $? == 23 ]]; fi
+    [[ $(cat "$tmp/active") == "$original_id" ]]
+done
 : > "$tmp/calls"
 if method=manual bash "$tmp/helper" </dev/null; then exit 1; fi
 ! grep -q 'connection add' "$tmp/calls" || exit 1
