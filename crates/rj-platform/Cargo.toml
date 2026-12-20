@@ -6,6 +6,23 @@ publish = false
 
 [dependencies]
 rj-ipc = { path = "../rj-ipc" }
+
+dns-parser = "0.8"
+getrandom = "0.4"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+tokio = { version = "1", features = ["rt", "time", "net"] }
+webpki-roots = "1"
+socket2 = { version = "0.6", features = ["all"] }
+time = { version = "0.3", features = ["local-offset", "macros", "parsing"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+serde_json="1"
+rj-core={path="../rj-core"}
+
+[target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",
@@ -15,13 +32,3 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Services",
     "Win32_System_SystemInformation",
 ] }
-dns-parser = "0.8"
-getrandom = "0.4"
-quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
-tokio = { version = "1", features = ["rt", "time", "net"] }
-webpki-roots = "1"
-socket2 = "0.6"
-time = { version = "0.3", features = ["local-offset", "macros", "parsing"] }
-
-[dev-dependencies]
-tempfile = "3"

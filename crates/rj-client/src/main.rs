@@ -9,7 +9,9 @@ use gpui_kit::component::TitleBar;
 use gpui_kit::{
     px, size, AppContext, Bounds, TaskExt, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
+#[cfg(windows)]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+#[cfg(windows)]
 use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindowAsync, SW_HIDE, SW_SHOW};
 
 const NAME: &str = "Ruijie Connect";
@@ -17,6 +19,7 @@ const NAME: &str = "Ruijie Connect";
 // Keep the native window alive so
 // closing to the tray preserves both the GPUI context and the event pump.
 fn set_visible(window: &Window, visible: bool) {
+    #[cfg(windows)]
     if let Ok(RawWindowHandle::Win32(handle)) =
         HasWindowHandle::window_handle(window).map(|handle| handle.as_raw())
     {
@@ -35,7 +38,7 @@ fn set_visible(window: &Window, visible: bool) {
 }
 
 fn main() {
-    let tray = std::env::args_os().any(|arg| arg == "--tray");
+    let tray = cfg!(windows) && std::env::args_os().any(|arg| arg == "--tray");
     bridge::start();
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         gpui_kit::init(cx);

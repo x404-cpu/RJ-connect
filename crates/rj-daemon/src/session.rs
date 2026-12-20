@@ -1,20 +1,22 @@
 use crate::storage::Profile;
 use rj_core::{Error, Event};
+#[cfg(windows)]
+use std::{mem::size_of, ptr::null};
 use std::{
-    mem::size_of,
-    ptr::null,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc,
     },
     thread::{self, JoinHandle},
 };
+#[cfg(windows)]
 use windows_sys::Win32::{
     Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, INVALID_HANDLE_VALUE},
     System::{Diagnostics::ToolHelp::*, Threading::CreateMutexW},
 };
 use zeroize::Zeroizing;
 
+#[cfg(windows)]
 fn legacy_client_running() -> bool {
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -60,23 +62,26 @@ pub struct Session {
 
 impl Session {
     pub fn start(profile: &Profile, guid: String) -> Result<Self, &'static str> {
-        if legacy_client_running() {
-            return Err("请先退出原锐捷客户端或旧版认证程序，避免同时登录。");
-        }
-        // The lifetime of this kernel handle spans the complete native call,
-        // including cleanup. A service and a user daemon cannot log in together.
-        let name = windows_sys::core::w!("Global\\RuijieConnect.Authentication");
-        let lock = unsafe { CreateMutexW(null(), 0, name) };
-        if lock.is_null() {
-            return Err("认证已由另一个后台进程接管。");
-        }
-        if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-            unsafe {
-                CloseHandle(lock);
+        #[cfg(windows)]
+        let lock = {
+            if legacy_client_running() {
+                return Err("请先退出原锐捷客户端或旧版认证程序，避免同时登录。");
             }
-            return Err("已有认证进程正在运行，请先断开原连接。");
-        }
-        let lock = lock as usize;
+            // The lifetime of this kernel handle spans the complete native call,
+            // including cleanup. A service and a user daemon cannot log in together.
+            let name = windows_sys::core::w!("Global\\RuijieConnect.Authentication");
+            let lock = unsafe { CreateMutexW(null(), 0, name) };
+            if lock.is_null() {
+                return Err("认证已由另一个后台进程接管。");
+            }
+            if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+                unsafe {
+                    CloseHandle(lock);
+                }
+                return Err("已有认证进程正在运行，请先断开原连接。");
+            }
+            lock as usize
+        };
         let (tx, events) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
@@ -88,6 +93,7 @@ impl Session {
                 rj_core::authenticate(&guid, &account, &password, service, &flag, |event| {
                     let _ = tx.send(Signal::Auth(event));
                 });
+            #[cfg(windows)]
             unsafe {
                 CloseHandle(lock as _);
             }
@@ -116,6 +122,10 @@ pub fn error_info(error: Error) -> (&'static str, bool) {
         Error::Timeout => ("未收到学校认证服务器的响应，请检查网卡和网线。", true),
         Error::Disconnected => ("校园网认证连接已中断。", true),
         Error::Adapter => ("所选以太网接口不可用，请重新选择。", false),
+        Error::Driver if cfg!(target_os = "linux") => (
+            "无法收发认证报文，请检查 rj-daemon 的 CAP_NET_RAW 权限。",
+            false,
+        ),
         Error::Driver => ("无法使用 Npcap，请检查驱动及访问权限。", false),
         Error::InvalidInput => ("账号和密码须各为 1 至 64 个 GBK 字节，请检查输入。", false),
         Error::Other => ("认证组件遇到异常，请运行网络诊断。", false),

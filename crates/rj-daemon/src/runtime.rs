@@ -15,6 +15,9 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+#[cfg(target_os="linux")]
+fn time()->String{rj_platform::clock()}
+#[cfg(windows)]
 fn time() -> String {
     let mut t = Default::default();
     unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
@@ -35,6 +38,22 @@ struct Daemon {
     next_check: Instant,
 }
 
+#[cfg(target_os="linux")]
+fn configure(guid: &str, settings: &rj_ipc::Settings, prefix: u32) -> io::Result<std::process::Child> {
+    use std::process::{Command, Stdio};
+    Command::new("/usr/bin/bash")
+        .args(["--noprofile", "--norc", "-c", include_str!("wired.sh")])
+        .env_remove("BASH_ENV")
+        .env("RJ_GUID", guid)
+        .env("RJ_ADDR", &settings.wired[0])
+        .env("RJ_PREFIX", prefix.to_string())
+        .env("RJ_GW", &settings.wired[2])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+}
+#[cfg(windows)]
 fn configure(guid: &str, settings: &rj_ipc::Settings, prefix: u32) -> io::Result<std::process::Child> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -135,7 +154,7 @@ impl Daemon {
                         self.policy.attempts = 0;
                         self.state.needs_adapter = false;
                         self.next_check = Instant::now() + Duration::from_secs(2);
-                        if self.state.service_mode && self.network.is_none() {
+                        if (cfg!(target_os = "linux") || self.state.service_mode) && self.network.is_none() {
                             let settings = &self.profile.settings;
                             if let (Some(nic), Ok(Some(prefix))) = (&self.state.current, settings.static_prefix()) {
                                 self.network = configure(&nic.guid, settings, prefix).ok();
@@ -175,7 +194,9 @@ impl Daemon {
     fn tick(&mut self) {
         if self.network.as_mut().is_some_and(|p| matches!(p.try_wait(), Ok(Some(_)))) {
             self.network = None;
-            self.log("静态配置未生效，请检查地址冲突、DHCP 初始状态和 Windows DoH 支持");
+            self.log(if cfg!(target_os = "linux") {
+                "静态配置未生效，请检查 NetworkManager 权限、原连接的 DHCP 设置及地址冲突"
+            } else { "静态配置未生效，请检查地址冲突、DHCP 初始状态和 Windows DoH 支持" });
             self.state.detail = "静态配置失败，请检查网络配置和日志".into();
         }
         if Instant::now() >= self.scan {
@@ -200,7 +221,16 @@ impl Daemon {
                             .iter()
                             .any(|r| r.ok)
                     };
-                    let _ = tx.send((ok("internet"), ok("dns")));
+                    let internet = ok("internet");
+                    let mut dns = ok("dns");
+                    // One dropped UDP response should not mark a working
+                    // connection as broken for the next minute.
+                    #[cfg(target_os = "linux")]
+                    if internet && !dns {
+                        thread::sleep(Duration::from_millis(400));
+                        dns = ok("dns");
+                    }
+                    let _ = tx.send((internet, dns));
                 });
             }
             if let Some((net, dns)) = self.health.as_ref().and_then(|r| r.try_recv().ok()) {
@@ -262,7 +292,11 @@ impl Daemon {
                     settings,
                     password: pass,
                 };
-                p.save(&self.dir).map_err(|_| "无法加密或保存配置")?;
+                p.save(&self.dir).map_err(|_| {
+                    if cfg!(target_os="linux") && p.settings.remember {
+                        "无法保存配置，请解锁系统密钥环或取消勾选记住密码"
+                    } else { "无法加密或保存配置" }
+                })?;
                 self.profile = p;
                 if changed {
                     self.state.needs_adapter = false;
@@ -373,6 +407,6 @@ pub fn run(service: bool, owner: String, stop: Receiver<()>) -> io::Result<()> {
             }
         }
     }
-    if let Some(mut child) = d.network.take() { let _ = child.wait(); }
+    if let Some(mut child) = d.network.take() { drop(child.stdin.take()); let _ = child.wait(); }
     Ok(())
 }

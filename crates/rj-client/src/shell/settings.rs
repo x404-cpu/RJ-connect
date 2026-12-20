@@ -222,7 +222,7 @@ impl Client {
                         self.toggle("reconnect", |s| &mut s.reconnect, cx),
                         cx,
                     ))
-                    .child(divider(cx))
+                    .when(cfg!(windows), |el|el.child(divider(cx))
                     .child(row(
                         "以 Windows 服务运行",
                         "开机后可在登录 Windows 前认证",
@@ -231,7 +231,7 @@ impl Client {
                             .disabled(!self.ready)
                             .on_click(|enabled, window, cx| confirm_mode(*enabled, window, cx)),
                         cx,
-                    )),
+                    ))),
             )
             .child(
                 GroupBox::new()
@@ -251,7 +251,7 @@ impl Client {
                         cx,
                     )),
             )
-            .child(
+            .when(cfg!(windows), |el|el.child(
                 GroupBox::new()
                     .id("settings-updates")
                     .fill()
@@ -277,19 +277,19 @@ impl Client {
                             .on_click(cx.listener(|view, _, _, cx| view.check_updates(cx))),
                         cx,
                     )),
-            )
+            ))
     }
 }
 
 impl Client {
     fn network_panel(&self, cx: &Context<Self>) -> GroupBox {
         use gpui_kit::component::input::{Input, InputState};
-        let editable = self.state.daemon && self.state.service_mode;
+        let editable = self.state.daemon && (cfg!(target_os = "linux") || self.state.service_mode);
         let mut card = GroupBox::new().id("wired").fill().child(
             h_flex()
                 .justify_between()
                 .child(div().font_medium().child("有线网络配置"))
-                .child(Tag::info().outline().small().child("阿里公共 DNS · DoH")),
+                .child(Tag::info().outline().small().child(if cfg!(windows) { "阿里公共 DNS · DoH" } else { "DNS · 223.5.5.5" })),
         );
         let names = ["静态 IPv4 地址", "子网掩码", "默认网关"];
         if let Some(fields) = &self.wired {
@@ -327,7 +327,7 @@ impl Client {
                                     inputs[i].read(cx).value().trim().to_owned()
                                 });
                                 match s.static_prefix() {
-                                    Ok(Some(_)) => {
+                                    Ok(_) => {
                                         view.wired = None;
                                         view.message = None;
                                         view.save_preference(|old| old.wired = s.wired, window, cx);
@@ -368,7 +368,9 @@ impl Client {
             );
         }
         card.child(label(
-            if editable {
+            if cfg!(target_os = "linux") {
+                "认证后应用，断开后恢复原 DHCP 连接。全部留空可停用，重新连接后生效。"
+            } else if editable {
                 "认证成功后启用，断开后恢复 DHCP 和自动 DNS。修改后重新连接生效。"
             } else {
                 "静态地址需要 Windows 服务模式。"

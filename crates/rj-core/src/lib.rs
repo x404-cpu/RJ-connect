@@ -57,6 +57,9 @@ fn result(code: c_int) -> Result<(), Error> {
 }
 
 fn guid(adapter: &str) -> Result<CString, Error> {
+    #[cfg(target_os="linux")]
+    let valid = (1..16).contains(&adapter.len()) && !adapter.contains(['/',':']);
+    #[cfg(windows)]
     let valid = adapter.len() == 38
         && adapter.bytes().enumerate().all(|(i, byte)| match i {
             0 => byte == b'{',
@@ -156,9 +159,12 @@ pub fn authenticate(
 mod tests {
     use super::*;
 
+    #[cfg(target_os="linux")] const ABSENT: &str = "rj-absent";
+    #[cfg(windows)]
     const ABSENT: &str = "{00000000-0000-0000-0000-000000000000}";
 
     #[test]
+    #[cfg(windows)]
     fn only_braced_adapter_guids_are_accepted() {
         assert_eq!(guid(ABSENT).unwrap().to_str().unwrap(), ABSENT);
         for name in [

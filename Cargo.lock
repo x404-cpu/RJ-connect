@@ -3716,67 +3716,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rj-client"
-version = "0.1.0"
-dependencies = [
- "gpui-kit",
- "rj-ipc",
- "raw-window-handle",
- "serde_json",
- "sha2 0.10.9",
- "ureq",
- "windows-sys 0.61.2",
- "zeroize",
-]
-
-[[package]]
-name = "rj-core"
-version = "0.1.0"
-dependencies = [
- "cc",
-]
-
-[[package]]
-name = "rj-daemon"
-version = "0.1.0"
-dependencies = [
- "rj-core",
- "rj-ipc",
- "rj-platform",
- "serde",
- "serde_json",
- "windows-service",
- "windows-sys 0.61.2",
- "zeroize",
-]
-
-[[package]]
-name = "rj-ipc"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "windows-sys 0.61.2",
- "zeroize",
-]
-
-[[package]]
-name = "rj-platform"
-version = "0.1.0"
-dependencies = [
- "dns-parser",
- "getrandom 0.4.4",
- "rj-ipc",
- "quinn",
- "socket2",
- "tempfile",
- "time",
- "tokio",
- "webpki-roots",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "jni-sys"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5820,6 +5759,70 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rj-client"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "raw-window-handle",
+ "rj-ipc",
+ "serde_json",
+ "sha2 0.10.9",
+ "ureq",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
+name = "rj-core"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "rj-daemon"
+version = "0.1.0"
+dependencies = [
+ "rj-core",
+ "rj-ipc",
+ "rj-platform",
+ "serde",
+ "serde_json",
+ "windows-service",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
+name = "rj-ipc"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
+name = "rj-platform"
+version = "0.1.0"
+dependencies = [
+ "dns-parser",
+ "getrandom 0.4.4",
+ "quinn",
+ "rj-core",
+ "rj-ipc",
+ "serde_json",
+ "socket2",
+ "tempfile",
+ "time",
+ "tokio",
+ "webpki-roots",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

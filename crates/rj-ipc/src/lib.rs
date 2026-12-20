@@ -43,9 +43,9 @@ impl Default for Settings {
             account: String::new(),
             service: 0,
             adapter: String::new(),
-            autoconnect: true,
+            autoconnect: cfg!(windows),
             reconnect: true,
-            remember: true,
+            remember: cfg!(windows),
             theme: "system".into(),
             debug: false,
             update_check: true,
@@ -145,6 +145,7 @@ pub struct Reply {
     pub report: Option<String>,
 }
 
+#[cfg_attr(target_os="linux",path="unix.rs")]
 pub mod pipe;
 
 impl Settings {

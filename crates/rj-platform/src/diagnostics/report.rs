@@ -22,6 +22,7 @@ pub fn export_report(results: &[Diagnostic]) -> String {
         let _ = write!(report, "{}    {outcome}\r\n", check.title);
         if status == Some(false) {
             let hint = match check.id {
+                "npcap" if cfg!(target_os="linux") => "检查 rj-daemon 是否具有 CAP_NET_RAW 权限。",
                 "npcap" => "检查 Npcap 组件和驱动服务状态。",
                 "link" => "检查网线、网口和物理网卡选择。",
                 "auth" => "核对本程序的校园网认证状态和服务选项。",

@@ -1,7 +1,7 @@
 use super::{widgets::*, *};
 
 const CHECKS: [(&str, &str); 8] = [
-    ("npcap", "Npcap 驱动"),
+    ("npcap", if cfg!(windows){"Npcap 驱动"}else{"原始套接字权限"}),
     ("link", "以太网连接"),
     ("auth", "802.1X 认证"),
     ("ip", "IPv4 配置"),

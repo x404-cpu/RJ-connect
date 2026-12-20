@@ -19,7 +19,12 @@ documentation and/or software.
  */
 #include "mento_md5.h"
 #include <string.h>
-#include <windows.h> /* Ruijie Connect: wipe the context on exit. */
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <string.h>
+#define SecureZeroMemory explicit_bzero
+#endif
 
 /* Constants for MD5Transform routine. */
 #define S11 7

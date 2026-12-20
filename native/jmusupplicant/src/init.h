@@ -3,9 +3,15 @@
 
 #include <stdint.h>
 #include <string.h>
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#else
+#include <arpa/inet.h>
+typedef uint64_t ULONGLONG;
+#define SecureZeroMemory explicit_bzero
+#endif
 
 #define ACCOUNT_SIZE 65
 #define SERVICE_NAME_LENGTH 32
@@ -17,7 +23,11 @@ typedef struct {
     struct in_addr netmask;
     struct in_addr gateway;
     struct in_addr dns;
+#ifdef _WIN32
     NET_LUID luid;
+#else
+    unsigned index;
+#endif
 } NIC_STRUCT;
 
 typedef struct {

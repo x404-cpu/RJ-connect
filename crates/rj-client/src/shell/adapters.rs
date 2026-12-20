@@ -101,7 +101,7 @@ impl Client {
                     ),
             )
             .when(self.state.adapters.is_empty(), |el| {
-                el.child(label("没有找到有线网卡，请检查驱动及 Npcap 状态。", cx))
+                el.child(label("没有找到有线网卡，请检查设备及驱动状态。", cx))
             })
             .child(
                 h_flex()

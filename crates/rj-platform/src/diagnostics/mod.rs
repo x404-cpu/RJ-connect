@@ -1,6 +1,10 @@
+#[cfg(target_os = "linux")]
+use std::net::Ipv4Addr;
+#[cfg(windows)]
 use std::{ffi::OsString, net::Ipv4Addr, os::windows::ffi::OsStringExt, path::PathBuf, ptr};
 
 mod dns;
+#[cfg(windows)]
 mod gateway;
 mod network;
 mod quic;
@@ -9,6 +13,7 @@ mod report;
 pub use report::export_report;
 
 use rj_ipc::{Adapter, Diagnostic};
+#[cfg(windows)]
 use windows_sys::{
     core::w,
     Win32::System::{
@@ -67,7 +72,11 @@ struct Check {
 const CHECKS: &[Check] = &[
     Check {
         id: "npcap",
-        title: "Npcap 驱动",
+        title: if cfg!(windows) {
+            "Npcap 驱动"
+        } else {
+            "原始套接字权限"
+        },
         run: npcap,
     },
     Check {
@@ -155,6 +164,7 @@ pub fn diagnose(adapter: Option<&Adapter>, online: bool, id: Option<&str>) -> Ve
     })
 }
 
+#[cfg(windows)]
 fn npcap(_: &Context<'_>) -> Outcome {
     let mut system = [0u16; 260];
     // SAFETY: GetSystemDirectoryW takes the buffer length in UTF-16 code units.
@@ -282,5 +292,42 @@ mod tests {
         assert!(!diagnose(Some(&nic), true, Some("ip"))[0].ok);
         nic.mask = "255.255.255.0".into();
         assert!(diagnose(Some(&nic), true, Some("ip"))[0].ok);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn npcap(context: &Context<'_>) -> Outcome {
+    rj_core::check(&context.adapter.ok_or("未选择网卡")?.name)
+        .map(|_| "可收发 EAPOL 报文")
+        .map_err(|_| "请检查网卡及后台 CAP_NET_RAW 权限")
+}
+
+#[cfg(target_os = "linux")]
+mod gateway {
+    use super::*;
+    pub(super) fn probe(context: &Context<'_>) -> Outcome {
+        let nic = context.wired()?;
+        let gateway = nic
+            .gateway
+            .parse::<Ipv4Addr>()
+            .map_err(|_| "没有 IPv4 网关")?;
+        let result = std::process::Command::new("/usr/bin/ping")
+            .args([
+                "-n",
+                "-c",
+                "1",
+                "-W",
+                "2",
+                "-I",
+                &nic.name,
+                &gateway.to_string(),
+            ])
+            .output()
+            .map_err(|_| "无法运行 ping")?;
+        if result.status.success() {
+            Ok("网关可达")
+        } else {
+            Err("网关未响应 ICMP")
+        }
     }
 }

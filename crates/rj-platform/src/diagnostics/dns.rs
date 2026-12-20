@@ -50,6 +50,7 @@ pub(super) fn probe(context: &Context<'_>) -> Outcome {
         .dns
         .parse::<Ipv4Addr>()
         .map_err(|_| "有线网卡没有 IPv4 DNS 服务器")?;
+    #[cfg(windows)]
     if server == Ipv4Addr::new(223,5,5,5) {
         use std::os::windows::process::CommandExt;
         let addr = context.wired()?.ipv4.parse::<Ipv4Addr>().map_err(|_| "未取得有线 IPv4 地址")?;

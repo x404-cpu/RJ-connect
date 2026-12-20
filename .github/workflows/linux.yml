@@ -1,0 +1,25 @@
+name: Linux
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test
+      - run: bash tests/linux-wired.sh
+      - run: |
+          sudo ip link add rj-test type veth peer name rj-peer
+          sudo ip link set rj-test up
+          sudo ip link set rj-peer up
+          sudo ./build/rj-connect --check rj-test
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-dev libwayland-dev libvulkan-dev
+      - run: cargo build --workspace --locked
+      - run: cargo test --workspace --locked

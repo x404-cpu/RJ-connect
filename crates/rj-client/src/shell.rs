@@ -82,7 +82,11 @@ pub struct Client {
 
 impl Client {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        #[cfg(windows)]
         let client = cx.weak_entity();
+        #[cfg(target_os="linux")]
+        window.on_window_should_close(cx, |_,cx| {cx.quit();true});
+        #[cfg(windows)]
         window.on_window_should_close(cx, move |window, cx| {
             let _ = client.update(cx, |view, cx| {
                 if let Some(login) = &view.login {

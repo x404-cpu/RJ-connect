@@ -1,24 +1,31 @@
 use rj_ipc::{pipe, Command, Phase, Reply, Snapshot};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::{
     env,
     io::{self, Write},
-    os::windows::process::CommandExt,
     path::PathBuf,
     sync::{mpsc, Mutex, OnceLock},
     thread,
     time::{Duration, Instant, SystemTime},
 };
+#[cfg(windows)]
 use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::*, UI::Shell::*};
 use zeroize::Zeroize;
 
+#[cfg(windows)]
 #[path = "tray.rs"]
 mod tray;
+#[cfg(windows)]
 #[path = "update.rs"]
 mod update;
 
+#[cfg(windows)]
 static OFFER: Mutex<Option<String>> = Mutex::new(None);
+#[cfg(windows)]
 static UPDATING: Mutex<()> = Mutex::new(());
 
+#[cfg(windows)]
 fn check_release(manual: bool) {
     thread::spawn(move || {
         let Ok(_check) = UPDATING.try_lock() else {
@@ -39,6 +46,7 @@ fn check_release(manual: bool) {
     });
 }
 
+#[cfg(windows)]
 fn install_release() {
     thread::spawn(|| {
         let Ok(_check) = UPDATING.try_lock() else {
@@ -75,6 +83,7 @@ struct Bus {
 }
 static BUS: OnceLock<Bus> = OnceLock::new();
 
+#[cfg(windows)]
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
@@ -84,6 +93,7 @@ pub fn send(command: Command) {
 }
 
 fn emit(event: Event) {
+    #[cfg(windows)]
     if matches!(event, Event::Quit) {
         tray::remove();
     }
@@ -96,11 +106,20 @@ pub fn poll() -> Option<Event> {
 
 pub fn start() {
     let shutdown = env::args_os().any(|a| a == "--shutdown");
+    #[cfg(windows)]
     if tray::existing(shutdown) {
         if shutdown {
             let _ = request(false, &Command::DisconnectAndQuit);
         }
         std::process::exit(0);
+    }
+    #[cfg(target_os = "linux")]
+    if shutdown {
+        std::process::exit(if request(false, &Command::DisconnectAndQuit).is_ok() {
+            0
+        } else {
+            1
+        });
     }
     let (commands, rx) = mpsc::channel();
     let (events, incoming) = mpsc::channel();
@@ -111,22 +130,36 @@ pub fn start() {
     })
     .ok()
     .unwrap();
+    #[cfg(windows)]
     thread::spawn(tray::run);
     thread::spawn(move || run(rx));
 }
 
 fn daemon() -> io::Result<PathBuf> {
-    Ok(env::current_exe()?.with_file_name("rj-daemon.exe"))
+    Ok(env::current_exe()?.with_file_name(if cfg!(windows) {
+        "rj-daemon.exe"
+    } else {
+        "rj-daemon"
+    }))
 }
 
 fn start_user() -> io::Result<()> {
-    std::process::Command::new(daemon()?)
-        .arg("--user")
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()?;
+    let mut process = std::process::Command::new(daemon()?);
+    #[cfg(windows)]
+    process.creation_flags(CREATE_NO_WINDOW);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        process.process_group(0);
+    }
+    let mut child = process.arg("--user").spawn()?;
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
     Ok(())
 }
 
+#[cfg(windows)]
 fn set_service(enable: bool) -> io::Result<()> {
     let sid = pipe::current_sid()?;
     let path = wide(&daemon()?.to_string_lossy());
@@ -172,7 +205,10 @@ fn request(service: bool, command: &Command) -> io::Result<Reply> {
 }
 
 fn export(report: &str) -> io::Result<String> {
-    let home = PathBuf::from(env::var_os("USERPROFILE").ok_or(io::ErrorKind::NotFound)?);
+    let home = PathBuf::from(
+        env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .ok_or(io::ErrorKind::NotFound)?,
+    );
     let downloads = home.join("Downloads");
     let folder = if downloads.is_dir() { downloads } else { home };
     let stamp = SystemTime::now()
@@ -186,6 +222,7 @@ fn export(report: &str) -> io::Result<String> {
 }
 
 fn run(rx: mpsc::Receiver<Command>) {
+    #[cfg(windows)]
     let mut notices = tray::Notices::default();
     let mut next_launch = Instant::now();
     let mut previous = None;
@@ -276,16 +313,23 @@ fn run(rx: mpsc::Receiver<Command>) {
                         export(&report).unwrap_or_else(|_| "无法保存报告，请检查下载目录。".into()),
                     ));
                 }
+                #[cfg(windows)]
                 let notice = notices.next(&state);
+                #[cfg(windows)]
                 if previous != Some(state.phase) || notice.is_some() {
                     previous = Some(state.phase);
                     tray::change(state.phase, notice);
+                }
+                #[cfg(target_os = "linux")]
+                {
+                    previous = Some(state.phase);
                 }
                 emit(Event::State(state));
             }
             Err(_) => {
                 if previous != Some(Phase::DaemonError) {
                     previous = Some(Phase::DaemonError);
+                    #[cfg(windows)]
                     tray::change(Phase::DaemonError, None);
                     emit(Event::State(Snapshot {
                         phase: Phase::DaemonError,
@@ -300,4 +344,19 @@ fn run(rx: mpsc::Receiver<Command>) {
             }
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+fn check_release(manual: bool) {
+    if manual {
+        emit(Event::NoUpdate);
+    }
+}
+#[cfg(target_os = "linux")]
+fn install_release() {
+    emit(Event::Message("请通过 Linux 安装包更新".into()));
+}
+#[cfg(target_os = "linux")]
+fn set_service(_: bool) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
 }
