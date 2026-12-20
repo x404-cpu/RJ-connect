@@ -69,6 +69,21 @@ fn configure(guid: &str, settings: &rj_ipc::Settings, prefix: u32) -> io::Result
 }
 
 impl Daemon {
+    fn apply_network(&mut self) {
+        self.release_network();
+        self.health = None;
+        self.state.diagnostics.clear();
+        self.diagnostics = None;
+        self.state.diagnosing = false;
+        self.next_check = Instant::now() + Duration::from_secs(10);
+        let settings = &self.profile.settings;
+        if let (Some(nic), Ok(Some(prefix))) = (&self.state.current, settings.static_prefix()) {
+            self.network = configure(&nic.guid, settings, prefix).ok();
+            if self.network.is_none() {
+                self.log("无法启动静态网络配置");
+            }
+        }
+    }
     fn release_network(&mut self) {
         if let Some(mut process) = self.network.take() {
             // EOF also triggers cleanup if the service process dies.
@@ -155,12 +170,7 @@ impl Daemon {
                         self.state.needs_adapter = false;
                         self.next_check = Instant::now() + Duration::from_secs(2);
                         if (cfg!(target_os = "linux") || self.state.service_mode) && self.network.is_none() {
-                            let settings = &self.profile.settings;
-                            if let (Some(nic), Ok(Some(prefix))) = (&self.state.current, settings.static_prefix()) {
-                                self.network = configure(&nic.guid, settings, prefix).ok();
-                                self.next_check = Instant::now() + Duration::from_secs(10);
-                                if self.network.is_none() { self.log("无法启动静态网络配置"); }
-                            }
+                            self.apply_network();
                         }
                         self.phase(Phase::Authenticated, "学校认证已通过");
                         "学校认证已通过"
@@ -192,12 +202,26 @@ impl Daemon {
         }
     }
     fn tick(&mut self) {
-        if self.network.as_mut().is_some_and(|p| matches!(p.try_wait(), Ok(Some(_)))) {
+        if let Some(status) = self.network.as_mut().and_then(|p| p.try_wait().ok().flatten()) {
             self.network = None;
-            self.log(if cfg!(target_os = "linux") {
+            let reason = if cfg!(target_os = "linux") {
                 "静态配置未生效，请检查 NetworkManager 权限、原连接的 DHCP 设置及地址冲突"
-            } else { "静态配置未生效，请检查地址冲突、DHCP 初始状态和 Windows DoH 支持" });
-            self.state.detail = "静态配置失败，请检查网络配置和日志".into();
+            } else {
+                match status.code() {
+                    Some(2) => "上次网络配置尚未释放，请稍后重新保存",
+                    Some(10) => "有线网卡不可用，请检查选择的网卡和网线",
+                    Some(11) => "检测到已有手动地址或网关，未覆盖。请先将以太网改为自动获取",
+                    Some(12) => "无法启用阿里 DoH，请检查 Windows 加密 DNS 策略",
+                    Some(13) => "Windows 无法添加静态 IPv4 地址",
+                    Some(14) => "IPv4 地址冲突或尚未就绪，请核对网口分配的地址",
+                    Some(15) => "Windows 无法添加默认网关",
+                    Some(16) => "Windows 无法设置有线 DNS",
+                    Some(17) => "应用后核对 IP、网关或 DNS 失败",
+                    _ => "静态配置进程异常退出，请重新保存网络配置",
+                }
+            };
+            self.log(reason);
+            self.state.detail = reason.into();
         }
         if Instant::now() >= self.scan {
             self.scan();
@@ -236,7 +260,11 @@ impl Daemon {
             if let Some((net, dns)) = self.health.as_ref().and_then(|r| r.try_recv().ok()) {
                 self.health = None;
                 self.next_check = Instant::now() + Duration::from_secs(60);
-                if !net {
+                if cfg!(windows) && self.state.service_mode && !self.profile.settings.wired[0].is_empty()
+                    && self.network.is_none() {
+                    let reason = self.state.detail.clone();
+                    self.phase(Phase::InternetError, &reason);
+                } else if !net {
                     self.phase(Phase::InternetError, "校园网已认证，外网探测未通过");
                 } else if !dns {
                     self.phase(Phase::DnsError, "校园网已认证，DNS 解析异常");
@@ -287,6 +315,9 @@ impl Daemon {
                         String::new()
                     }
                 });
+                let refresh = cfg!(windows) && self.state.service_mode && self.state.phase.is_online()
+                    && (settings.wired != self.profile.settings.wired ||
+                        (self.network.is_none() && !settings.wired[0].is_empty()));
                 let changed = settings.adapter != self.profile.settings.adapter;
                 let p = Profile {
                     settings,
@@ -301,6 +332,10 @@ impl Daemon {
                 if changed {
                     self.state.needs_adapter = false;
                     self.scan();
+                }
+                if refresh && self.state.phase.is_online() {
+                    self.phase(Phase::Authenticated, "正在应用有线网络配置");
+                    self.apply_network();
                 }
                 if !self.profile.settings.reconnect
                     && self.policy.attempts > 0

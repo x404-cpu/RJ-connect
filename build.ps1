@@ -17,7 +17,7 @@ try {
     cargo build --locked --release --workspace -j $Jobs
     if ($LASTEXITCODE) { throw '编译失败' }
     if ($Test) { & ./tests/daemon.ps1 ./target/release/rj-daemon.exe }
-    & ./installer/build.ps1 -Version 0.1.0
+    & ./installer/build.ps1 -Version 0.1.1
 } finally {
     Pop-Location
 }

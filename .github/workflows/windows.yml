@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Windows 静态地址与回退测试
+        run: ./tests/wired.ps1
       - name: 原生认证离线测试
         run: |
           cmake -S native/jmusupplicant -B build/native -A x64

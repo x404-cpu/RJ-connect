@@ -131,7 +131,7 @@ unsafe fn to_adapter(a: &IP_ADAPTER_ADDRESSES_LH, row: &MIB_IF_ROW2) -> Adapter 
                         .unwrap_or(0),
                 )
                 .to_string();
-                break;
+                if !ip.is_link_local() && !ip.is_unspecified() { break; }
             }
         }
         current = addr.Next;

@@ -2,7 +2,7 @@
   #error Inno Setup 6.5 through 6.x is required
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.1.1"
 #endif
 
 [Setup]

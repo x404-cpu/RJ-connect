@@ -367,11 +367,24 @@ impl Client {
                     })),
             );
         }
+        if cfg!(windows) && editable && self.state.phase.is_online() && self.wired.is_none()
+            && !self.state.settings.wired[0].is_empty()
+        {
+            let [ip, mask, gateway] = &self.state.settings.wired;
+            let applied = self.state.current.as_ref().is_some_and(|nic| {
+                &nic.ipv4 == ip && &nic.mask == mask && &nic.gateway == gateway
+            });
+            card = card.child(label(if applied {
+                "已核对 Windows 网卡地址、掩码和网关"
+            } else {
+                "当前网卡尚未匹配保存的配置，请查看运行日志或重新保存"
+            }, cx));
+        }
         card.child(label(
             if cfg!(target_os = "linux") {
                 "认证后应用，断开后恢复原 DHCP 连接。全部留空可停用，重新连接后生效。"
             } else if editable {
-                "认证成功后启用，断开后恢复 DHCP 和自动 DNS。修改后重新连接生效。"
+                "认证成功后启用，在线修改后立即应用。断开后恢复 DHCP 和自动 DNS。"
             } else {
                 "静态地址需要 Windows 服务模式。"
             },
