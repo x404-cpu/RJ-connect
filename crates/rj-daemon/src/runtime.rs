@@ -262,7 +262,7 @@ impl Daemon {
             if let Some((net, dns)) = self.health.as_ref().and_then(|r| r.try_recv().ok()) {
                 self.health = None;
                 self.next_check = Instant::now() + Duration::from_secs(60);
-                if cfg!(windows) && self.state.service_mode && !self.profile.settings.wired[0].is_empty()
+                if (cfg!(target_os = "linux") || self.state.service_mode) && !self.profile.settings.wired[0].is_empty()
                     && self.network.is_none() {
                     let reason = self.state.detail.clone();
                     self.phase(Phase::InternetError, &reason);

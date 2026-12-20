@@ -26,6 +26,7 @@ jobs:
       - run: |
           mkdir RJ-connect
           cp target/release/{RuijieConnect,rj-daemon} scripts/start-linux.sh README.md LICENSE native/jmusupplicant/NOTICE RJ-connect/
+          cp native/jmusupplicant/LICENSE RJ-connect/LICENSE.jmusupplicant
           chmod +x RJ-connect/start-linux.sh
           tar czf RuijieConnect-Linux-x64.tar.gz RJ-connect
       - uses: actions/upload-artifact@v4
