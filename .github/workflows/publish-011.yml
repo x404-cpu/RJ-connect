@@ -1,0 +1,42 @@
+name: Publish v0.1.1
+on:
+  push:
+    branches: [release/publish-0.1.1]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish verified builds
+        run: |
+          set -euo pipefail
+          sha=01bc2ad6742dcc436de8f6deabf664d1a396f2c4
+          for wf in windows linux privacy; do
+            id=$(gh run list --workflow "$wf.yml" --commit "$sha" --status success --json databaseId --jq '.[0].databaseId')
+            test -n "$id" && test "$id" != null || exit 1
+            case "$wf" in
+              windows) gh run download "$id" -n RuijieConnect-Windows-x64 ;;
+              linux) gh run download "$id" -n RuijieConnect-Linux-x64 ;;
+            esac
+          done
+          cat > SHA256SUMS.txt <<'SUM'
+          8b2f120b4b0e7ec0c1cb1c8f9c8aaec1b3e85722638337243ae577bf47f5ee8a  RuijieConnect-Setup-x64-0.1.1.exe
+          d0310f1453635c3623599aaf26436032b565ac7b1e00bb4198991bbee7be4fe9  RuijieConnect-Linux-x64.tar.gz
+          SUM
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## Windows
+          - 修复 DHCP 关闭、以太网仅有本地链路地址时无法应用静态 IPv4 的问题。保留已有手动配置保护。
+          - 在线保存后立即应用，核验地址、掩码、默认网关与 DNS。日志标明失败阶段。
+          - 请先安装 Npcap，再以管理员权限运行安装包。
+          ## Linux
+          - 包含 GPUI 客户端和认证后台。在线保存后应用临时 NetworkManager 配置，核验失败时尝试恢复原连接。
+          - 解压后以普通桌面用户运行 ./start-linux.sh，Ubuntu 请确保已安装 libxkbcommon-x11-0 和 libxcb-xkb1，其他依赖与权限见 README.md。尚未进行 Linux 实体校园网测试。
+          NOTES
+          gh release create v0.1.1 RuijieConnect-Setup-x64-0.1.1.exe RuijieConnect-Linux-x64.tar.gz SHA256SUMS.txt --target "$sha" --title 'Ruijie Connect v0.1.1' --notes-file notes.md --latest
+
