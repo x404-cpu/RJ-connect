@@ -5763,7 +5763,7 @@ dependencies = [
 
 [[package]]
 name = "rj-client"
-version = "0.1.01
+version = "0.1.1"
 dependencies = [
  "gpui-kit",
  "raw-window-handle",
@@ -5784,7 +5784,7 @@ dependencies = [
 
 [[package]]
 name = "rj-daemon"
-version = "0.1.01
+version = "0.1.1"
 dependencies = [
  "rj-core",
  "rj-ipc",
